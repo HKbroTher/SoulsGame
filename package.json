@@ -1,0 +1,33 @@
+{
+  "name": "offset",
+  "version": "1.0.0",
+  "description": "OFFSET 4v4",
+  "main": "offset/server.js",
+  "directories": {
+    "lib": "lib",
+    "test": "tests"
+  },
+  "scripts": {
+    "test": "node --test offset/*.test.js",
+    "start": "node offset/server.js",
+    "browser": "node tests/offset-browser.cjs"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/HKbroTher/SoulsGame.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "UNLICENSED",
+  "type": "module",
+  "bugs": {
+    "url": "https://github.com/HKbroTher/SoulsGame/issues"
+  },
+  "homepage": "https://github.com/HKbroTher/SoulsGame#readme",
+  "dependencies": {
+    "ws": "^8.23.2"
+  },
+  "devDependencies": {
+    "playwright-core": "^1.66.0"
+  }
+}
