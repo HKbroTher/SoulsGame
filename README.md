@@ -16,13 +16,21 @@
 | 疾跑 | 按住左 Shift | 按住 LB 或左摇杆 | 按住 L1 或 L3 |
 | 锁定 / 解除 | Q | 按右摇杆 | R3 |
 | 轻击、重击 | 左键、右键 | RB、RT | R1、R2 |
-| 翻滚、饮药 | 空格、R | B、X | ○、□ |
+| 闪避、饮药 | 空格、R | B、X | ○、□ |
 | 交互 | E | A | × |
 | 暂停 | Esc | Menu | OPTIONS |
 | 开始、继续 | 点击画面 | A | × |
 | 结局后开始新轮回 | N | Y | △ |
 
 请在 HTTPS 或 localhost 中使用浏览器识别为标准布局的手柄。让游戏页面处于前台，按一下手柄按键以激活识别。轻推左摇杆慢走，推到底全速移动。摇杆有 17% 径向死区。断开正在使用的手柄会暂停，重连后按确认继续。震动取决于设备和浏览器是否支持双马达接口。部分浏览器可能需要点击页面才能播放声音。
+
+## 攻防节奏
+
+- 轻击可以连出三段，第二段反手挥切，第三段斜劈。持续疾跑约 0.23 秒后轻击会向前突进，适合追赶后退的敌人。
+- 推方向闪避会翻滚，松开方向闪避会保持朝向后撤。后撤的无敌时间更短。两种动作结束后 0.31 秒内轻击可接上挑，也可以在闪避末尾提前按下轻击。
+- 点按重击可直接挥出，长按右键、RT 或 R2 会在起手约 0.3 秒后开始蓄力。松开即出招，蓄满自动挥出。基础伤害从 68 提升至 132，精力消耗固定为 39。
+
+![满蓄力实机画面](assets/charge.jpg)
 
 ## 三印巡礼
 
@@ -81,4 +89,4 @@
 - [角色和场景模型的原作者、源地址、CC BY 4.0 许可及修改说明](CREDITS.md)
 
 - [Three.js r170](https://github.com/mrdoob/three.js/tree/r170) 与 GLTFLoader、SkeletonUtils、BufferGeometryUtils，MIT，见 [lib/LICENSE](lib/LICENSE)。工具模块的导入路径改为本地相对路径。
-- [Poly Haven](https://polyhaven.com/license) 的 CC0 纹理与天空。使用了 [Medieval Blocks 02](https://polyhaven.com/a/medieval_blocks_02)、[Cobblestone Floor 08](https://polyhaven.com/a/cobblestone_floor_08)、[Stone Floor](https://polyhaven.com/a/stone_floor)、[Rock Wall 02](https://polyhaven.com/a/rock_wall_02) 和 [Kloofendal 48d Partly Cloudy Pure Sky](https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky)。天空经灰度和对比度处理。
+- [Poly Haven](https://polyhaven.com/license) 的 CC0 纹理与天空。使用了 [Medieval Blocks 02](https://polyhaven.com/a/medieval_blocks_02)、[Cobblestone Floor 08](https://polyhaven.com/a/cobblestone_floor_08)、[Stone Floor](https://polyhaven.com/a/stone_floor)、[Rock Wall 02](https://polyhaven.com/a/rock_wall_02) 和 [Kloofendal 48d Partly Cloudy Pure Sky](https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky)。四种石材均使用颜色、法线、环境遮蔽与粗糙度贴图。天空经灰度和对比度处理。

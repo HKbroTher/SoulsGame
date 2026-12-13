@@ -1,3 +1,4 @@
+import { vestments } from "./vestments.js";
 import * as T from "./lib/three.module.js";
 
 // Tailored mesh, with two shoulder pins and progressively delayed hem motion.
@@ -38,11 +39,14 @@ export function mantle(body, spine) {
     return matrix.copy(body.matrixWorld).invert().multiply(spine.matrixWorld);
   }
   bind.copy(relative()).invert();
+  const collar = vestments(body);
   let sway = 0,
     lift = 0,
     flutter = 0;
   return (dt, time, velocity, turn, tuck, cut) => {
     relative().multiply(bind);
+    collar.matrix.copy(matrix);
+    collar.matrixWorldNeedsUpdate = true;
     sway = T.MathUtils.damp(sway, T.MathUtils.clamp(turn, -1, 1), 6, dt);
     lift = T.MathUtils.damp(lift, velocity, 5, dt);
     flutter += dt * (2.8 + velocity * 6);

@@ -99,3 +99,39 @@ button(6, false);
 combatInput(0.016);
 check(!guarding, "guard release");
 rest();
+function advancePlayer(frames) {
+  for (let i = 0; i < frames; i++) tick(P, 0.01);
+}
+const start = P.p.clone(),
+  facing = P.yaw;
+tap(1);
+check(P.backstep && roll > 0, "neutral dodge");
+advancePlayer(42);
+check(
+  !roll && P.yaw === facing && P.p.distanceTo(start) > 1.5,
+  "retreat without turning",
+);
+tap(5);
+check(P.atk?.variant === "reprise", "dodge follow-up");
+rest();
+controller.axes[1] = -1;
+button(4);
+advancePlayer(28);
+tap(5);
+check(P.atk?.variant === "rush", "running attack");
+controller.axes.fill(0);
+button(4, false);
+rest();
+button(7);
+advancePlayer(65);
+check(P.atk?.charge > 0.4 && P.atk.t < P.atk.wind, "charge holds anticipation");
+button(7, false);
+advancePlayer(20);
+check(P.atk.released && P.atk.t > P.atk.wind, "release into strike");
+rest();
+button(7);
+advancePlayer(128);
+check(P.atk?.charge === 1 && P.atk.t > P.atk.wind, "auto release");
+button(7, false);
+rest();
+console.log("Attack variants and charge passed");

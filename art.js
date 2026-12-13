@@ -201,7 +201,8 @@ function rig(a) {
     const gait = Math.sin(phase) * speed,
       step = Math.cos(phase) * speed;
     const progress = roll ? T.MathUtils.clamp(1 - roll / 0.54, 0, 1) : 0;
-    const tuck = Math.sin(Math.PI * progress) ** 0.72;
+    const hop = hero && a.backstep ? Math.sin(Math.PI * progress) : 0;
+    const tuck = hop ? 0.24 * hop : Math.sin(Math.PI * progress) ** 0.72;
     const drink = Math.sin((Math.PI * heal) / 0.92);
     const breath = 0.023 * Math.sin(time * 2.7 + a.home.x);
     let wind = 0,
@@ -219,8 +220,14 @@ function rig(a) {
       wings.position.y = 0.155 + breath - 0.26 * cut;
     }
     const heavy = attack?.heavy ? 1 : 0;
+    const rush = hero && attack?.variant === "rush",
+      rise = hero && attack?.variant === "reprise";
+    const charge = attack?.charge ?? 0;
     const side = lord || attack?.chain === 1 ? -1 : 1;
-    const load = wind * (0.05 + 0.1 * heavy) + cut * 0.075;
+    const load =
+      wind *
+        (rise ? 0.18 : rush ? 0.095 : 0.05 + 0.1 * heavy + 0.035 * charge) +
+      cut * 0.075;
     const dip = 0.038 * speed * Math.abs(Math.sin(phase));
     pose(
       0,
@@ -228,7 +235,7 @@ function rig(a) {
         breath +
         (0.23 + 0.26 * heavy) * cut +
         0.56 * tuck -
-        0.2 * wind -
+        (rise ? -0.37 : rush ? -0.18 : 0.2 + charge * 0.1) * wind -
         a.hit * 1.6,
       side * ((0.85 - 0.48 * heavy) * wind - (1.08 - 0.62 * heavy) * cut) +
         gait * 0.13,
@@ -240,7 +247,9 @@ function rig(a) {
       // Solve hip and knee for a moving ankle. Lift only the returning foot.
       const reach = sign * gait * (0.42 + sprint * 0.14);
       const lift = Math.max(0, step * sign) * (0.2 + 0.19 * sprint);
-      const z = forward * reach + sign * (wind * 0.14 + cut * 0.23);
+      const z =
+        forward * reach +
+        sign * (wind * 0.14 + cut * (rush ? 0.36 : 0.23) + hop * 0.19);
       const x = lateral * reach;
       const down = Math.max(0.36, 0.952 - dip - lift - load - 0.03 * speed);
       const half = Math.acos(Math.min(1, Math.hypot(x, z, down) / 0.952));
@@ -294,9 +303,59 @@ function rig(a) {
       );
       pose(11, (0.21 + 0.26 * heavy) * cut - 0.36 * wind);
     }
-    a.body.rotation.x = -2 * Math.PI * T.MathUtils.smootherstep(progress, 0, 1);
+    // Wind and strike share the simulation clock, including the held pose.
+    if (hero && attack) {
+      const reverse = attack.chain === 1,
+        finish = attack.chain === 2;
+      const lift = heavy
+        ? 1.86 + charge * 0.35
+        : rise
+          ? 0.14
+          : rush
+            ? 0.47
+            : finish
+              ? 1.58
+              : reverse
+                ? 1.15
+                : 0.94;
+      const reach = heavy
+        ? 0.68
+        : rise
+          ? 1.5
+          : rush
+            ? 1.25
+            : finish
+              ? 0.86
+              : 1.12;
+      pose(
+        9,
+        -0.35 * gait - lift * wind - reach * cut,
+        side *
+          ((heavy ? 0.44 : rise ? 0.32 : 0.81) * wind -
+            (heavy ? 0.37 : rush ? 0.52 : rise ? 0.25 : 0.84) * cut),
+        0.52 -
+          (reverse ? 0.09 : rush ? 1.24 : heavy ? 0.43 : 0.98) * wind -
+          (reverse ? 0.97 : 0.14) * cut,
+      );
+      pose(
+        10,
+        -0.16 -
+          (0.41 + 0.32 * charge) * wind -
+          (rise ? 0.43 : rush ? 0.02 : 0.24) * cut,
+        0.32,
+      );
+      pose(
+        11,
+        (rise ? -0.33 : heavy ? 0.47 : 0.21) * cut -
+          (rise ? -0.36 : 0.36) * wind,
+        side * 0.28 * cut,
+      );
+    }
+    a.body.rotation.x = hop
+      ? -0.23 * hop
+      : -2 * Math.PI * T.MathUtils.smootherstep(progress, 0, 1);
     a.body.rotation.z = 0.16 * tuck + 0.025 * step;
-    a.body.position.y = 1 - dip - 0.31 * tuck - load;
+    a.body.position.y = 1 - dip - 0.31 * tuck - load + 0.23 * hop;
     a.body.position.x = 0.044 * step;
     a.body.position.z = 0.09 * wind - 0.17 * cut;
     if (!roll)

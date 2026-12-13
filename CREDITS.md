@@ -1,6 +1,6 @@
 # Character and environment art
 
-These models are licensed under [Creative Commons Attribution 4.0](https://creativecommons.org/licenses/by/4.0/). The links point to the originals on Sketchfab. Files retrieved via the Objaverse archive. Models are rescaled, lit and posed in the game. Guard materials converted from specular/glossiness to metallic/roughness. Additional poses and motion are applied at runtime.
+These models are licensed under [Creative Commons Attribution 4.0](https://creativecommons.org/licenses/by/4.0/). The links point to the originals on Sketchfab. Files retrieved via the Objaverse archive. Models are rescaled, lit and posed in the game. Guard materials converted from specular/glossiness to metallic/roughness. Additional poses and motion are applied at runtime. The hero wears a custom procedural mantle, pleated collar, brooches and linked chains attached to the rig.
 
 - **hero.glb** · [Medieval Knight - rigged for UE4/5](https://sketchfab.com/3d-models/medieval-knight-rigged-for-ue45-1c7a83c0832a4ab28d9f1a46d282fcf9) by Andy woodhead (https://sketchfab.com/Andywoodhead)
 - **lord.glb** · [Stelae knight](https://sketchfab.com/3d-models/stelae-knight-0a795ae613f2496e955974ca37bf1e94) by Muru (https://sketchfab.com/muru)

@@ -72,3 +72,48 @@ for (const roll of [0.54, 0.41, 0.27, 0.135, 0]) {
   assert.ok(cloak.geometry.attributes.position.array.every(Number.isFinite));
 }
 console.log("Mantle, flask and roll OK");
+hero.backstep = true;
+hero.animate(0.016, false, null, 0.27, 0, 3);
+assert.ok(
+  Math.abs(hero.body.rotation.x) < 0.3 && hero.body.position.y > 1,
+  "upright hop",
+);
+hero.backstep = false;
+const poses = new Set();
+for (const [variant, chain, wind, charge] of [
+  ["light", 0, 0.19, 0],
+  ["light", 1, 0.19, 0],
+  ["light", 2, 0.19, 0],
+  ["heavy", 0, 0.48, 0],
+  ["heavy", 0, 0.48, 1],
+  ["rush", 0, 0.265, 0],
+  ["reprise", 0, 0.155, 0],
+]) {
+  const total = wind + 0.35;
+  const moments = [];
+  for (const t of [wind * 0.61, wind, total]) {
+    hero.animate(
+      1,
+      false,
+      { variant, chain, wind, charge, heavy: variant === "heavy", t, total },
+      0,
+      0,
+      4,
+    );
+    scene.updateMatrixWorld(true);
+    const bounds = new T.Box3().setFromObject(hero.body, true);
+    assert.ok(
+      bounds.getSize(new T.Vector3()).length() < 7,
+      variant + " pose bounds",
+    );
+    moments.push(
+      bounds.min
+        .toArray()
+        .concat(bounds.max.toArray())
+        .map((v) => v.toFixed(2)),
+    );
+  }
+  poses.add(JSON.stringify(moments));
+}
+assert.equal(poses.size, 7);
+console.log("Backstep and seven attack poses OK");

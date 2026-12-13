@@ -32,12 +32,12 @@ const sky = texture("sky");
 sky.mapping = T.EquirectangularReflectionMapping;
 scene.background = sky;
 scene.environment = sky;
-scene.environmentIntensity = 0.64;
+scene.environmentIntensity = 0.72;
 renderer.toneMapping = T.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.17;
 scene.backgroundIntensity = 0.88;
 scene.fog = new T.FogExp2(0x727f87, 0.031);
-scene.add(new T.HemisphereLight(0xb7d5ff, 0x736451, 0.95));
+scene.add(new T.HemisphereLight(0xaac2db, 0x675844, 0.85));
 const sun = new T.DirectionalLight(0xffdfae, 3.6);
 sun.position.set(-28, 42, -32);
 scene.add(sun);
@@ -87,7 +87,11 @@ const mat = (color, extra = {}) =>
 function stone(n, c, normal = true) {
   return mat(c, {
     map: texture(n),
-    normalMap: normal ? texture(n + "-n", false) : null,
+    normalMap: texture(n + (normal ? "-n" : "-nor_gl"), false),
+    aoMap: texture(n + "-ao", false),
+    aoMapIntensity: 1.25,
+    roughnessMap: texture(n + "-rough", false),
+    roughness: 0.89,
   });
 }
 const wall = stone("medieval_blocks_02", 0x938b80),
@@ -149,14 +153,14 @@ function batch(p) {
   p.traverse((o) => {
     if (o.isMesh) {
       if (!sets.has(o.material)) sets.set(o.material, []);
-      sets
-        .get(o.material)
-        .push(
-          (o.geometry.index
-            ? o.geometry.toNonIndexed()
-            : o.geometry.clone()
-          ).applyMatrix4(new T.Matrix4().multiplyMatrices(inv, o.matrixWorld)),
-        );
+      // Preserve shared vertices on curved stonework when batching by material.
+      const part = o.geometry.clone();
+      if (!part.index) {
+        const count = part.attributes.position.count;
+        part.setIndex(Array.from({ length: count }, (_, i) => i));
+      }
+      part.applyMatrix4(new T.Matrix4().multiplyMatrices(inv, o.matrixWorld));
+      sets.get(o.material).push(part);
     }
   });
   p.clear();
@@ -257,7 +261,31 @@ function column(x, y, z, h, r = 0.46) {
 function arch(x, y, z, w, h, rot = 0) {
   let a = group(world, x, y, z);
   a.rotation.y = rot;
+  // Twin mouldings flank each arch. The key repeats the broken bell sigil.
+  const crown = h + w * 0.66;
+  box(a, trim, 0, crown, 0, 0.72, 0.72, 1).rotation.z = PI / 4;
+  for (const face of [-1, 1]) {
+    mesh(
+      a,
+      new T.TorusGeometry(0.225, 0.025, 4, 16, PI * 1.84),
+      gold,
+      0,
+      crown,
+      0.51 * face,
+    ).rotation.z = PI * 0.58;
+    box(a, gold, 0, crown - 0.085, 0.51 * face, 0.048, 0.62, 0.048);
+  }
   for (let s of [-1, 1]) {
+    for (const face of [-1, 1]) {
+      const line = new T.QuadraticBezierCurve3(
+        new V(s * (w * 0.5 - 0.18), h, 0.39 * face),
+        new V(s * (w * 0.5 - 0.18), h + w * 0.33, 0.39 * face),
+        new V(0, crown - 0.23, 0.39 * face),
+      );
+      mesh(a, new T.TubeGeometry(line, 11, 0.095, 5, false), trim, 0, 0, 0);
+      cyl(a, trim, s * w * 0.5, h / 2, 0.44 * face, 0.117, h, 0.095, 8);
+      cyl(a, gold, s * w * 0.5, h - 0.43, 0.44 * face, 0.16, 0.08);
+    }
     column(x + ((s * w) / 2) * cos(rot), y, z - ((s * w) / 2) * sin(rot), h);
     for (let i = 0; i < 11; i++) {
       const point = (t) => [s * w * 0.5 * (1 - t * t), h + w * 0.66 * t],
@@ -1113,11 +1141,11 @@ function menu() {
             rb +
             " 轻击　" +
             rt +
-            " 重击　" +
+            " 重击可蓄力　" +
             lb +
             " 疾跑　" +
             b +
-            " 翻滚<br>" +
+            " 翻滚／后撤<br>" +
             x +
             " 饮药　" +
             a +
@@ -1129,7 +1157,7 @@ function menu() {
     "缄 钟 修 院",
     mode === "title"
       ? "<strong>ABBEY OF SILENCE</strong><u>点击踏入雾境</u><label>点击或按手柄确认键　 ·　 Esc 查看按键</label>"
-      : "点击继续<br>WASD 移动　鼠标转向　左键轻击　右键重击　Q 锁定<br>空格翻滚　Shift 疾跑　R 饮药　E 交互<br>F 格挡　M 巡礼手记　·　迎击瞬间格挡可反制",
+      : "点击继续<br>WASD 移动　鼠标转向　左键轻击　右键重击可蓄力　Q 锁定<br>空格翻滚／后撤　Shift 疾跑　R 饮药　E 交互<br>F 格挡　M 巡礼手记　·　迎击瞬间格挡可反制",
   );
 }
 let ready = false;
@@ -1246,6 +1274,10 @@ let champion = null,
   queued = null,
   hitStop = 0,
   shake = 0,
+  sprintTime = 0,
+  afterRoll = 0,
+  heldHeavy = false,
+  backstep = false,
   chain = 0,
   lastCut = -2,
   cursor = 0,
@@ -1732,6 +1764,10 @@ function districtAction() {
 
 function rest() {
   rite = null;
+  sprintTime = afterRoll = chain = 0;
+  lastCut = -2;
+  heldHeavy = backstep = false;
+  P.backstep = false;
   champion = null;
   guarding = false;
   parry = stun = shake = hitStop = 0;
@@ -1899,7 +1935,14 @@ function closest(range) {
     .sort((a, b) => dist(P, a) - dist(P, b))[0];
 }
 function attack(heavy) {
-  let cost = heavy ? 39 : 21;
+  const variant = heavy
+    ? "heavy"
+    : afterRoll > 0
+      ? "reprise"
+      : sprintTime > 0.23
+        ? "rush"
+        : "light";
+  let cost = heavy ? 39 : variant === "light" ? 21 : 26;
   if (dead || stun) return;
   if (roll || heal || P.cd > 0) {
     buffer(heavy ? "heavy" : "light");
@@ -1907,17 +1950,33 @@ function attack(heavy) {
   }
   if (st < cost) return;
   guarding = false;
-  chain = !heavy && time - lastCut < 0.84 ? (chain + 1) % 3 : 0;
-  lastCut = time;
+  chain = variant === "light" && time - lastCut < 0.84 ? (chain + 1) % 3 : 0;
+  lastCut = variant === "light" ? time : -2;
+  afterRoll = sprintTime = 0;
   let t = lock || closest(2.85),
     v = input();
   if (t) P.yaw = angle(t.p.clone().sub(P.p));
   else P.yaw = v.length() ? angle(v) : yaw;
   P.atk = {
     t: 0,
-    wind: heavy ? 0.48 : 0.19,
+    wind: heavy
+      ? 0.48
+      : variant === "rush"
+        ? 0.265
+        : variant === "reprise"
+          ? 0.155
+          : 0.19,
+    variant,
+    charge: 0,
+    released: false,
     chain,
-    total: heavy ? 0.94 : 0.47,
+    total: heavy
+      ? 0.94
+      : variant === "rush"
+        ? 0.64
+        : variant === "reprise"
+          ? 0.535
+          : 0.47,
     heavy,
   };
   P.cd = P.atk.total;
@@ -1961,6 +2020,7 @@ function ending() {
 function pause() {
   if (mode !== "play") return;
   mode = "pause";
+  heldHeavy = false;
   keys.clear();
   menu();
   if (document.pointerLockElement) document.exitPointerLock();
@@ -1999,6 +2059,7 @@ function pollPad(dt, pads) {
     pad.x = pad.y = 0;
     pad.sprint = false;
     pad.block = false;
+    pad.heavy = false;
     pad.buttons = [];
     pad.id = p?.index ?? null;
     pad.device = p;
@@ -2021,6 +2082,7 @@ function pollPad(dt, pads) {
   pad.y = y;
   pad.sprint = held[4] || held[10];
   pad.block = held[6];
+  pad.heavy = held[7];
   if (mode === "end") {
     if (tap[3]) command("KeyN");
     return;
@@ -2095,6 +2157,7 @@ onmousedown = (e) => {
     renderer.domElement.requestPointerLock();
     return;
   }
+  if (e.button === 2) heldHeavy = true;
   if (e.button === 0 || e.button === 2) attack(e.button === 2);
 };
 document.onpointerlockchange = () => {
@@ -2102,6 +2165,9 @@ document.onpointerlockchange = () => {
     bookInput("Escape");
     pause();
   }
+};
+onmouseup = (e) => {
+  if (e.button === 2) heldHeavy = false;
 };
 onblur = pause;
 onmousemove = (e) => {
@@ -2170,10 +2236,13 @@ function command(k) {
   if (k === "Space" && (roll || P.cd > 0)) buffer(k);
   if (k == "Space" && !heal && !roll && P.cd <= 0 && st >= 26) {
     dir = input().normalize();
-    if (!dir.length()) dir = ahead(P.yaw);
+    backstep = dir.lengthSq() === 0;
+    P.backstep = backstep;
+    if (backstep) dir = ahead(P.yaw).negate();
+    sprintTime = 0;
     roll = 0.54;
     st -= 26;
-    P.yaw = angle(dir);
+    if (!backstep) P.yaw = angle(dir);
     tone(84, 0.2);
   }
   if (k == "KeyR" && !heal && !roll && !P.atk && flasks && P.hp < P.life) {
@@ -2234,9 +2303,26 @@ const dust = new T.BufferGeometry(),
 for (let i = 0; i < 2900; i++)
   pts.push(rnd() * 66 - 33, rnd() * 29 - 6, rnd() * 86 - 52);
 dust.setAttribute("position", new T.Float32BufferAttribute(pts, 3));
+const mote = document.createElement("canvas");
+mote.width = mote.height = 32;
+const brush = mote.getContext("2d"),
+  fade = brush.createRadialGradient(16, 16, 0, 16, 16, 16);
+fade.addColorStop(0, "#fff");
+fade.addColorStop(0.38, "#ffffff88");
+fade.addColorStop(1, "#ffffff00");
+brush.fillStyle = fade;
+brush.fillRect(0, 0, 32, 32);
+const fleckMap = new T.CanvasTexture(mote);
 const ash = new T.Points(
   dust,
-  new T.PointsMaterial({ size: 0.045, color: 0xffdec2 }),
+  new T.PointsMaterial({
+    map: fleckMap,
+    transparent: true,
+    opacity: 0.67,
+    depthWrite: false,
+    size: 0.052,
+    color: 0xffdec2,
+  }),
 );
 scene.add(ash);
 // A single short buffer accepts deliberate late inputs without auto-chaining.
@@ -2245,7 +2331,7 @@ function buffer(key) {
   queued = { key, until: time + 0.2 };
 }
 function dodgeWindow() {
-  return roll > 0.148 && roll < 0.502;
+  return backstep ? roll > 0.305 && roll < 0.476 : roll > 0.148 && roll < 0.502;
 }
 // A small shared particle pool avoids allocating render resources per hit.
 const flecks = Array.from({ length: 42 }, () => ({
@@ -2260,7 +2346,9 @@ const sparks = new T.Points(
   scatter,
   new T.PointsMaterial({
     color: 0xffbd52,
-    size: 0.071,
+    map: fleckMap,
+    depthWrite: false,
+    size: 0.095,
     transparent: true,
     blending: T.AdditiveBlending,
   }),
@@ -2752,9 +2840,19 @@ function tick(a, dt) {
         !roll &&
         !heal &&
         !a.atk;
+    afterRoll = max(0, afterRoll - dt);
+    sprintTime = run ? sprintTime + dt : 0;
     if (roll) {
-      move(P, dir, dt * (4.1 + 6.7 * sin((PI * roll) / 0.54)));
-      roll = max(0, roll - dt);
+      const progress = 1 - roll / 0.54;
+      const speed = backstep
+        ? 8.5 * sin(PI * progress)
+        : 4.1 + 6.7 * sin(PI * progress);
+      move(P, dir, dt * speed);
+      roll = max(0, roll - dt * (backstep ? 1.35 : 1));
+      if (!roll) {
+        afterRoll = 0.31;
+        P.backstep = backstep = false;
+      }
     } else if (!a.atk) {
       walking = v.length() > 0;
       move(P, v, dt * (heal ? 1.1 : guarding ? 1.85 : run ? 6.8 : 4));
@@ -2773,14 +2871,39 @@ function tick(a, dt) {
   }
   let atk = a.atk;
   if (atk) {
-    atk.t += dt;
-    if (
+    // Hold only the anticipation pose. Release keeps the same active frames.
+    const charging =
       hero &&
-      atk.t > atk.wind * 0.56 &&
-      atk.t < atk.wind + 0.045 &&
-      !closest(1.55)
-    )
-      move(P, ahead(P.yaw), dt * (atk.heavy ? 3.6 : 3));
+      atk.heavy &&
+      !atk.released &&
+      atk.t >= 0.3 &&
+      atk.charge < 1 &&
+      (heldHeavy || pad.heavy);
+    if (charging) {
+      atk.charge = min(1, atk.charge + dt / 0.72);
+      a.cd += dt;
+      if (atk.charge === 1) {
+        tone(215, 0.29, 0.07, 655);
+        rumble(0.22, 60);
+      }
+    } else {
+      if (hero && atk.heavy && atk.t >= 0.3) atk.released = true;
+      atk.t += dt;
+    }
+    if (hero && !charging) {
+      const rush = atk.variant === "rush",
+        reprise = atk.variant === "reprise";
+      const from = rush ? 0 : atk.wind * (reprise ? 0.18 : 0.56);
+      const u = (atk.t - from) / (atk.wind + 0.045 - from);
+      if (u > 0 && u < 1 && !closest(1.45))
+        move(
+          P,
+          ahead(P.yaw),
+          dt *
+            Math.sin(PI * u) *
+            (rush ? 11.4 : reprise ? 9.2 : atk.heavy ? 5.6 : 4.65),
+        );
+    }
     if (
       !hero &&
       a.type === "fiend" &&
@@ -2795,13 +2918,22 @@ function tick(a, dt) {
         for (let b of enemies)
           if (
             b.hp &&
-            dist(P, b) < (atk.heavy ? 3.2 : 2.72) &&
+            dist(P, b) <
+              (atk.heavy ? 3.2 : atk.variant === "rush" ? 3.05 : 2.72) &&
             ahead(P.yaw).dot(b.p.clone().sub(P.p).normalize()) > -0.08 &&
             reachable(P, b)
           )
             damage(
               b,
-              (atk.heavy ? 68 : atk.chain === 2 ? 46 : 36) *
+              (atk.heavy
+                ? 68 + Math.round(atk.charge * 64)
+                : atk.variant === "rush"
+                  ? 53
+                  : atk.variant === "reprise"
+                    ? 43
+                    : atk.chain === 2
+                      ? 46
+                      : 36) *
                 (save.seal ? 1.25 : 1) *
                 (1 + 0.07 * (save.might || 0)),
             );
@@ -2913,7 +3045,12 @@ function draw() {
   $("#hp").style.width = (P.hp / P.life) * 100 + "%";
   $("#st").style.width = (st / maxSt()) * 100 + "%";
   $("#goal").innerText = goal();
-  $("#guard").innerText = guarding ? "◇ 防御" : "";
+  $("#guard").innerText =
+    P.atk?.charge > 0
+      ? "蓄力 " + Math.round(P.atk.charge * 100) + "%"
+      : guarding
+        ? "◇ 防御"
+        : "";
   $("#boss").style.display = fight || champion ? "block" : "none";
   const leader = champion || B;
   $("#bname").innerText = champion
