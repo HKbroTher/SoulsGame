@@ -3,7 +3,9 @@ import fs from "node:fs";
 import * as T from "../lib/three.module.js";
 import { mergeGeometries } from "../lib/BufferGeometryUtils.js";
 const src = fs.readFileSync("game.js", "utf8").split("\n").slice(2).join("\n");
-const checks = fs.readFileSync("tests/route.js", "utf8");
+const checks = ["controller", "route"]
+  .map((name) => fs.readFileSync("tests/" + name + ".js", "utf8"))
+  .join("\n");
 const mock = {
   ...T,
   WebGLRenderer: class {

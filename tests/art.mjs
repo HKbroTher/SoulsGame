@@ -21,6 +21,7 @@ globalThis.Request = class extends NativeRequest {
 const scene = new T.Scene();
 const actors = ["hero", "lord", "guard", "hollow"].map((type) => {
   const body = new T.Group();
+  body.position.y = 1;
   scene.add(body);
   return { type, body, lord: type === "lord", home: new T.Vector3(), hit: 0 };
 });
@@ -43,3 +44,23 @@ for (const a of actors) {
   }
   console.log(a.type, "rig OK");
 }
+const hero = actors[0];
+const cloak = hero.body.getObjectByName("Vesper mantle");
+const sword = hero.body.getObjectByName("Object_15");
+hero.animate(1, false, null, 0, 0.46, 1);
+assert.equal(sword.visible, false);
+const restHem = cloak.geometry.attributes.position.array.slice(-30);
+hero.forward = 6.8;
+for (let frame = 0; frame < 30; frame++) {
+  hero.animate(1 / 60, true, null, 0, 0, frame / 60);
+}
+assert.equal(sword.visible, true);
+assert.notDeepEqual(
+  cloak.geometry.attributes.position.array.slice(-30),
+  restHem,
+);
+for (const roll of [0.54, 0.41, 0.27, 0.135, 0]) {
+  hero.animate(1 / 60, false, null, roll, 0, 2);
+  assert.ok(cloak.geometry.attributes.position.array.every(Number.isFinite));
+}
+console.log("Mantle, flask and roll OK");

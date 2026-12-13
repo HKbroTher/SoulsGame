@@ -1,3 +1,4 @@
+import { mantle } from "./mantle.js";
 import * as T from "./lib/three.module.js";
 import { GLTFLoader } from "./lib/GLTFLoader.js";
 import { clone } from "./lib/SkeletonUtils.js";
@@ -95,14 +96,51 @@ function rig(a) {
     q.setFromEuler(angles.set(x, y, z, "YXZ"));
     b.quaternion.copy(inv).multiply(q).multiply(basis).multiply(rest);
   }
+  const flask = hero ? amberFlask(a, model, bones[11].b) : null;
+  const drape = hero
+    ? mantle(a.body, model.getObjectByName("spine_03_016"))
+    : null;
+  // Track the lower ankle in the actor's coordinates so the support leg
+  // stays on the current floor through lunges and direction changes.
+  const relative = new T.Matrix4(),
+    ankle = new V();
+  function support() {
+    a.body.updateWorldMatrix(true, false);
+    if (a.body.parent) relative.copy(a.body.parent.matrixWorld).invert();
+    let low = Infinity;
+    for (const index of [3, 6]) {
+      const joint = bones[index].b;
+      joint.getWorldPosition(ankle).applyMatrix4(relative);
+      low = Math.min(low, ankle.y);
+    }
+    return low;
+  }
+  const sole = support();
   let speed = 0,
-    phase = 0;
+    phase = 0,
+    lateral = 0,
+    forward = 0;
   a.animate = (dt, walking, attack, roll, heal, time) => {
-    speed = T.MathUtils.damp(speed, walking ? 1 : 0, 15, dt);
-    phase += dt * speed * (lord ? 5.2 : hero ? 11 : 8);
-    let gait = Math.sin(phase) * speed,
+    const vx = walking ? (a.strafe ?? 0) : 0,
+      vz = walking ? (a.forward ?? 3) : 0;
+    const velocity = Math.hypot(vx, vz);
+    const sprint = T.MathUtils.smoothstep(velocity, 4, 6.8);
+    const stride = hero
+      ? 2.14 + sprint * 0.72
+      : lord
+        ? 3.2
+        : hollow
+          ? 1.68
+          : 2.05;
+    phase += (dt * velocity * 2 * Math.PI) / stride;
+    const damp = (value, target) => T.MathUtils.damp(value, target, 17, dt);
+    speed = damp(speed, Math.min(1, velocity / 2.6));
+    forward = damp(forward, vz / Math.max(velocity, 0.1));
+    lateral = damp(lateral, vx / Math.max(velocity, 0.1));
+    const gait = Math.sin(phase) * speed,
       step = Math.cos(phase) * speed;
-    const tuck = Math.sin((Math.PI * roll) / 0.54);
+    const progress = roll ? T.MathUtils.clamp(1 - roll / 0.54, 0, 1) : 0;
+    const tuck = Math.sin(Math.PI * progress) ** 0.72;
     const drink = Math.sin((Math.PI * heal) / 0.92);
     const breath = 0.023 * Math.sin(time * 2.7 + a.home.x);
     let wind = 0,
@@ -113,32 +151,42 @@ function rig(a) {
       wind = smooth(t, 0, w * 0.75) * (1 - smooth(t, w * 0.68, w + 0.012));
       cut = smooth(t, w * 0.65, w + 0.012) * (1 - smooth(t, w + 0.06, total));
     }
-    let side = lord ? -1 : 1;
+    const heavy = attack?.heavy ? 1 : 0;
+    const side = lord ? -1 : 1;
+    const load = wind * (0.05 + 0.1 * heavy) + cut * 0.075;
+    const dip = 0.038 * speed * Math.abs(Math.sin(phase));
     pose(
       0,
-      0.08 * speed +
+      (0.1 + 0.17 * sprint) * speed +
         breath +
-        0.41 * cut +
+        (0.23 + 0.26 * heavy) * cut +
         0.56 * tuck -
         0.2 * wind -
         a.hit * 1.6,
-      side * (0.74 * wind - 0.92 * cut) + gait * 0.13,
-      -0.05 * step,
+      side * ((0.85 - 0.48 * heavy) * wind - (1.08 - 0.62 * heavy) * cut) +
+        gait * 0.13,
+      -0.055 * step + 0.11 * lateral - 0.2 * tuck,
     );
     for (let i = 0; i < 2; i++) {
-      let sign = i ? -1 : 1,
-        lift = Math.max(0, step * sign),
+      const sign = i ? -1 : 1,
         k = 1 + i * 3;
-      let bend = 0.69 * lift + 0.1 * speed + 1.42 * tuck;
-      let thigh = -sign * gait * 0.5 - 0.35 * bend - 1.03 * tuck;
-      pose(k, thigh, 0, hero ? -0.075 * sign : 0);
+      // Solve hip and knee for a moving ankle. Lift only the returning foot.
+      const reach = sign * gait * (0.42 + sprint * 0.14);
+      const lift = Math.max(0, step * sign) * (0.2 + 0.19 * sprint);
+      const z = forward * reach + sign * (wind * 0.14 + cut * 0.23);
+      const x = lateral * reach;
+      const down = Math.max(0.36, 0.952 - dip - lift - load - 0.03 * speed);
+      const half = Math.acos(Math.min(1, Math.hypot(x, z, down) / 0.952));
+      const thigh = -Math.atan2(z, down) - half - 1.23 * tuck;
+      const bend = half * 2 + 1.38 * tuck;
+      pose(k, thigh, 0, (hero ? -0.075 * sign : 0) - Math.atan2(x, down));
       pose(k + 1, bend);
-      pose(k + 2, -thigh - bend * 0.74);
+      pose(k + 2, -thigh - bend * 0.94 + 0.14 * lift, 0, Math.atan2(x, down));
     }
     if (lord) {
       pose(
         7,
-        -1.2 * wind + 0.93 * cut,
+        -(1.19 + heavy * 0.44) * wind + 0.73 * cut,
         1.14 * cut - 0.52 * wind,
         -0.08 - 0.2 * cut,
       );
@@ -147,26 +195,37 @@ function rig(a) {
     } else {
       pose(
         7,
-        gait * 0.23 - 0.21 - 0.53 * tuck,
+        gait * 0.36 - 0.21 - 0.53 * tuck,
         0.15 * wind,
         hero ? -0.52 : 0.06,
       );
       pose(8, -0.26 - 0.64 * tuck, hero ? -0.23 : 0);
       pose(
         9,
-        -0.2 * gait - 1.76 * wind - 0.68 * cut - 0.63 * tuck - 1.05 * drink,
-        0.53 * wind - 0.67 * cut,
-        hero ? 0.52 - 0.47 * wind : -0.09,
+        -0.35 * gait -
+          (0.94 + 0.92 * heavy) * wind -
+          (1.12 - 0.44 * heavy) * cut -
+          0.63 * tuck -
+          1.05 * drink,
+        (0.81 - 0.37 * heavy) * wind - (0.84 - 0.47 * heavy) * cut,
+        hero ? 0.52 - (0.98 - 0.55 * heavy) * wind + 0.41 * drink : -0.09,
       );
       pose(
         10,
         -0.16 - 0.41 * wind - 0.24 * cut - 0.95 * drink,
-        hero ? 0.32 : 0,
+        hero ? 0.32 + 0.39 * drink : 0,
       );
-      pose(11, 0.52 * cut - 0.36 * wind);
+      pose(11, (0.21 + 0.26 * heavy) * cut - 0.36 * wind);
     }
-    a.body.rotation.x = -2 * Math.PI * (roll ? 1 - roll / 0.54 : 0);
-    a.body.position.y = 1 + 0.038 * Math.abs(gait) - 0.31 * tuck - 0.09 * cut;
+    a.body.rotation.x = -2 * Math.PI * T.MathUtils.smootherstep(progress, 0, 1);
+    a.body.rotation.z = 0.16 * tuck + 0.025 * step;
+    a.body.position.y = 1 - dip - 0.31 * tuck - load;
+    a.body.position.x = 0.044 * step;
+    a.body.position.z = 0.09 * wind - 0.17 * cut;
+    if (!roll)
+      a.body.position.y += T.MathUtils.clamp(sole - support(), -0.19, 0.13);
+    flask?.(drink);
+    drape?.(dt, time, Math.min(1, velocity / 6.8), a.turn ?? 0, tuck, cut);
   };
   a.animate(0, false, null, 0, 0, 0);
 }
@@ -236,4 +295,59 @@ export async function loadArt(scene, actors, flames, progress) {
   }
   for (let x of [-5, 0, 5]) place("lancet", x, 6, -49.94, 7.6);
   place("rose", 0, 12.15, -49.85, 11.5);
+}
+function amberFlask(a, model, hand) {
+  const bottle = new T.Group();
+  const profile = [
+    [0, -0.09],
+    [0.049, -0.087],
+    [0.072, -0.064],
+    [0.08, -0.018],
+    [0.076, 0.02],
+    [0.04, 0.066],
+    [0.028, 0.073],
+    [0.028, 0.116],
+    [0.034, 0.118],
+    [0.034, 0.13],
+    [0, 0.13],
+  ];
+  const glass = new T.Mesh(
+    new T.LatheGeometry(
+      profile.map((v) => new T.Vector2(...v)),
+      20,
+    ),
+    new T.MeshStandardMaterial({
+      color: 0xc47522,
+      emissive: 0xf85c06,
+      roughness: 0.21,
+      metalness: 0.23,
+    }),
+  );
+  bottle.add(glass);
+  const brass = new T.MeshStandardMaterial({
+    color: 0xce9d58,
+    metalness: 0.76,
+    roughness: 0.33,
+  });
+  for (const [h, r] of [
+    [-0.069, 0.066],
+    [0.04, 0.061],
+    [0.105, 0.034],
+  ]) {
+    const band = new T.Mesh(new T.TorusGeometry(r, 0.007, 6, 24), brass);
+    band.rotation.x = Math.PI / 2;
+    band.position.y = h;
+    bottle.add(band);
+  }
+  a.body.add(bottle);
+  const sword = model.getObjectByName("Object_15");
+  return (drink) => {
+    bottle.visible = drink > 0.045;
+    sword.visible = !bottle.visible;
+    if (!bottle.visible) return;
+    hand.getWorldPosition(bottle.position);
+    a.body.worldToLocal(bottle.position);
+    bottle.position.y += 0.056;
+    bottle.rotation.set(1.57 * drink, 0, 0.49 * drink);
+  };
 }

@@ -589,10 +589,39 @@ function panel(s, h) {
   $("main").innerHTML = s + "<small>" + h + "</small>";
 }
 function menu() {
+  if (pad.active) {
+    const [a, b, x, , lb, rb, rt, start] = labels();
+    panel(
+      "缄 钟 修 院",
+      mode === "title"
+        ? "<strong>ABBEY OF SILENCE</strong><u>" +
+            a +
+            "　踏入雾境</u><label>手柄已连接　 ·　 " +
+            start +
+            " 查看按键</label>"
+        : a +
+            " / " +
+            start +
+            " 继续<br>左摇杆 移动　右摇杆 视角　R3 锁定<br>" +
+            rb +
+            " 轻击　" +
+            rt +
+            " 重击　" +
+            lb +
+            " 疾跑　" +
+            b +
+            " 翻滚<br>" +
+            x +
+            " 饮药　" +
+            a +
+            " 交互",
+    );
+    return;
+  }
   panel(
     "缄 钟 修 院",
     mode === "title"
-      ? "<strong>ABBEY OF SILENCE</strong><u>点击踏入雾境</u><label>键鼠操作　 ·　 Esc 查看按键</label>"
+      ? "<strong>ABBEY OF SILENCE</strong><u>点击踏入雾境</u><label>点击或按手柄确认键　 ·　 Esc 查看按键</label>"
       : "点击继续<br>WASD 移动　鼠标转向　左键轻击　右键重击　Q 锁定<br>空格翻滚　Shift 疾跑　R 饮药　E 交互",
   );
 }
@@ -605,6 +634,7 @@ function rest() {
     a.atk = null;
     a.root.visible = a.hp > 0;
     a.root.rotation.y = 0;
+    a.turn = 0;
     a.animate?.(1, false, null, 0, 0, time);
     a.alert = false;
   }
@@ -682,10 +712,7 @@ function action() {
       () => {
         mode = "end";
         document.exitPointerLock();
-        panel(
-          "钟 声 复 归",
-          "十三次守夜，终于等来黎明。<br>关卡完成　·　按 N 开始新轮回",
-        );
+        ending();
         bell();
       },
     ];
@@ -699,7 +726,9 @@ function input() {
     0,
     +keys.has("KeyS") - keys.has("KeyW"),
   );
-  return v.normalize().applyAxisAngle(new V(0, 1, 0), yaw);
+  if (v.lengthSq()) v.normalize();
+  else v.set(pad.x, 0, pad.y);
+  return v.applyAxisAngle(new V(0, 1, 0), yaw);
 }
 const angle = (v) => Math.atan2(-v.x, -v.z);
 function move(a, v, d) {
@@ -757,46 +786,177 @@ function attack(heavy) {
   st -= cost;
   tone(140, 0.22, 0.045, 40);
 }
+const pad = {
+  id: null,
+  x: 0,
+  y: 0,
+  sprint: false,
+  buttons: [],
+  active: false,
+  ps: false,
+  device: null,
+};
+function labels() {
+  return pad.ps
+    ? ["×", "○", "□", "△", "L1", "R1", "R2", "OPTIONS"]
+    : ["A", "B", "X", "Y", "LB", "RB", "RT", "Menu"];
+}
+function device(active) {
+  if (pad.active === active) return;
+  pad.active = active;
+  if (mode === "title" || mode === "pause") menu();
+  if (mode === "end") ending();
+}
+function ending() {
+  panel(
+    "钟 声 复 归",
+    "十三次守夜，终于等来黎明。<br>关卡完成　·　按 " +
+      (pad.active ? labels()[3] : "N") +
+      " 开始新轮回",
+  );
+}
+function pause() {
+  if (mode !== "play") return;
+  mode = "pause";
+  keys.clear();
+  menu();
+  if (document.pointerLockElement) document.exitPointerLock();
+}
+function enter() {
+  if (typeof AudioContext !== "undefined") {
+    audio ??= new AudioContext();
+    audio.resume().catch(() => {});
+  }
+  if (mode === "title") {
+    bell();
+    say("守夜庭　·　向北寻钟");
+  }
+  mode = "play";
+  $("main").innerText = "";
+}
+function stick(x = 0, y = 0) {
+  const n = hypot(x, y);
+  if (n <= 0.17) return [0, 0];
+  const s = min(1, (n - 0.17) / 0.8) / n;
+  return [x * s, y * s];
+}
+function pollPad(dt, pads) {
+  const devices = Array.from(pads).filter(
+    (p) => p && p.connected !== false && p.mapping === "standard",
+  );
+  const p = devices.find((d) => d.index === pad.id) || devices[0];
+  if (!p && pad.id === null) return;
+  if (!p || p.index !== pad.id) {
+    const lost = pad.active;
+    if (lost) {
+      pause();
+      device(false);
+    }
+    pad.x = pad.y = 0;
+    pad.sprint = false;
+    pad.buttons = [];
+    pad.id = p?.index ?? null;
+    pad.device = p;
+    if (!p) return;
+    pad.ps = /dualsense|dualshock|playstation|054c|wireless controller/i.test(
+      p.id,
+    );
+    device(true);
+    if (lost) pad.buttons = p.buttons.map((b) => b.pressed || b.value > 0.25);
+  }
+  const held = p.buttons.map(
+    (b, i) => b.pressed || b.value > (pad.buttons[i] ? 0.25 : 0.55),
+  );
+  const tap = held.map((v, i) => v && !pad.buttons[i]);
+  pad.buttons = held;
+  const [x, y] = stick(p.axes[0], p.axes[1]),
+    [rx, ry] = stick(p.axes[2], p.axes[3]);
+  if (x || y || rx || ry || tap.some(Boolean)) device(true);
+  pad.x = x;
+  pad.y = y;
+  pad.sprint = held[4] || held[10];
+  if (mode === "end") {
+    if (tap[3]) command("KeyN");
+    return;
+  }
+  if (mode !== "play") {
+    if (tap[0] || tap[9]) enter();
+    return;
+  }
+  if (tap[9]) {
+    pause();
+    return;
+  }
+  if (!lock) {
+    yaw -= rx * (1.6 + 1.45 * abs(rx)) * dt;
+    pitch = T.MathUtils.clamp(pitch + ry * 1.85 * dt, -0.1, 1);
+  }
+  if (dead) return;
+  if (tap[11]) command("KeyQ");
+  if (tap[1]) command("Space");
+  else if (tap[2]) command("KeyR");
+  else if (tap[0]) command("KeyE");
+  else if (tap[7] || tap[5]) attack(tap[7]);
+}
+function rumble(strong, duration) {
+  if (!pad.active) return;
+  const motor = pad.device?.vibrationActuator;
+  try {
+    motor
+      ?.playEffect?.("dual-rumble", {
+        duration,
+        strongMagnitude: strong,
+        weakMagnitude: 0.36,
+      })
+      ?.catch(() => {});
+  } catch {}
+}
 oncontextmenu = (e) => e.preventDefault();
 onmousedown = (e) => {
-  if (!ready || mode == "end") return;
-  if (mode != "play") {
-    audio ??= new AudioContext();
-    audio.resume();
-    if (mode == "title") {
-      bell();
-      say("守夜庭　·　向北寻钟");
-    }
-    mode = "play";
-    $("main").innerText = "";
+  if (!ready || mode === "end") return;
+  device(false);
+  if (mode !== "play") {
+    enter();
     renderer.domElement.requestPointerLock();
     return;
   }
-  if (e.button == 0 || e.button == 2) attack(e.button == 2);
+  if (!document.pointerLockElement) renderer.domElement.requestPointerLock();
+  if (e.button === 0 || e.button === 2) attack(e.button === 2);
 };
 document.onpointerlockchange = () => {
-  if (!document.pointerLockElement && mode == "play") {
-    mode = "pause";
-    keys.clear();
-    menu();
-  }
+  if (!document.pointerLockElement && !pad.active) pause();
 };
+onblur = pause;
 onmousemove = (e) => {
-  if (mode == "play" && !lock) {
+  if (
+    mode === "play" &&
+    !lock &&
+    document.pointerLockElement &&
+    (e.movementX || e.movementY)
+  ) {
+    device(false);
     yaw -= e.movementX * 0.003;
     pitch = T.MathUtils.clamp(pitch + e.movementY * 0.002, -0.1, 1);
   }
 };
 onkeyup = (e) => keys.delete(e.code);
 onkeydown = (e) => {
-  if (e.repeat) return;
-  let k = e.code;
+  if (e.repeat || !ready) return;
+  device(false);
+  if (e.code === "Escape") {
+    pause();
+    return;
+  }
+  if (mode === "play") keys.add(e.code);
+  command(e.code);
+};
+function command(k) {
   if (mode == "end" && k == "KeyN") {
     localStorage.removeItem("abbey1");
     location.reload();
   }
   if (mode != "play" || dead) return;
-  keys.add(k);
+
   if (k == "KeyQ") {
     lock = lock ? null : closest(15);
     if (lock) pitch = 0.24;
@@ -810,7 +970,7 @@ onkeydown = (e) => {
     }
   }
   if (k == "Space" && !heal && !roll && P.cd <= 0 && st >= 26) {
-    dir = input();
+    dir = input().normalize();
     if (!dir.length()) dir = ahead(P.yaw);
     roll = 0.54;
     st -= 26;
@@ -822,7 +982,7 @@ onkeydown = (e) => {
     flasks--;
     tone(330, 0.75, 0.06, 700);
   }
-};
+}
 const wave = mesh(
   scene,
   new T.TorusGeometry(1, 0.025, 6, 80),
@@ -883,6 +1043,7 @@ scene.add(ash);
 function damage(a, n) {
   a.hp = max(0, a.hp - n);
   a.hit = 0.24;
+  rumble(a === P ? 0.8 : 0.28, a === P ? 170 : 65);
   tone(80, 0.35, 0.17, 27);
   tone(523, 0.21, 0.06, 123);
   if (a === P) {
@@ -921,6 +1082,8 @@ function tick(a, dt) {
     reach = a.lord ? 4.4 : a.heavy ? 2.94 : 2.2;
   a.hit = max(0, a.hit - dt);
   a.cd = max(0, a.cd - dt);
+  const oldX = a.p.x,
+    oldZ = a.p.z;
   let walking = false;
   if (!hero && !dead) {
     if (a.lord && P.p.z < -27 && P.p.y > 5 && !fight) {
@@ -955,7 +1118,7 @@ function tick(a, dt) {
     if (lock) yaw = angle(lock.p.clone().sub(P.p));
     let v = input(),
       run =
-        keys.has("ShiftLeft") &&
+        (keys.has("ShiftLeft") || pad.sprint) &&
         st > 1 &&
         v.length() &&
         !roll &&
@@ -1001,7 +1164,14 @@ function tick(a, dt) {
     }
     if (atk.t >= atk.total) a.atk = null;
   }
-  a.root.rotation.y = a.yaw;
+  const delta = a.yaw - a.root.rotation.y;
+  const turn = Math.atan2(sin(delta), cos(delta));
+  a.root.rotation.y += turn * (1 - Math.exp(-dt * (atk || roll ? 40 : 19)));
+  const dx = (a.p.x - oldX) / dt,
+    dz = (a.p.z - oldZ) / dt;
+  a.forward = walking ? -(dx * sin(a.yaw) + dz * cos(a.yaw)) : 0;
+  a.strafe = walking ? dx * cos(a.yaw) - dz * sin(a.yaw) : 0;
+  a.turn = turn;
   a.animate?.(dt, walking, atk, hero ? roll : 0, hero ? heal : 0, time);
 }
 function update(dt) {
@@ -1080,10 +1250,13 @@ function draw() {
   $("#boss").style.display = fight ? "block" : "none";
   $("#bh").style.width = (B.hp / B.life) * 100 + "%";
   $("#souls").innerText = "✧  " + bank + " 烬";
-  $("#flask").innerText = "♧  " + flasks + "　琥珀露　 R";
+  $("#flask").innerText =
+    "♧  " + flasks + "　琥珀露　 " + (pad.active ? labels()[2] : "R");
   $("#zone").innerText = ground(P.p.x, P.p.z, P.p.y)?.name || "";
   $("article").innerText =
-    mode == "play" && !dead && action() ? "E　" + action()[0] : "";
+    mode == "play" && !dead && action()
+      ? (pad.active ? labels()[0] : "E") + "　" + action()[0]
+      : "";
   let a = lock || closest(6),
     dot = $("#dot");
   dot.innerText = "";
@@ -1111,6 +1284,11 @@ let last = performance.now();
 function frame(t) {
   let dt = min(0.1, (t - last) / 1000);
   last = t;
+  let pads = [];
+  try {
+    pads = navigator.getGamepads?.() ?? [];
+  } catch {}
+  if (!document.hidden && document.hasFocus()) pollPad(dt, pads);
   if (mode === "title") {
     time += dt;
     P.animate(dt, false, null, 0, 0, time);
