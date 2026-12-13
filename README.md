@@ -2,6 +2,8 @@
 
 一座在峡谷上叠建的修院。守夜人死后，钟声会带走他们的姓名。第十三位守钟人封死了通往大殿的铁闸。
 
+![骑士实机近景](assets/title.jpg)
+
 ![守夜庭实机画面](assets/gameplay.jpg)
 
 ## 开始游戏
@@ -30,9 +32,13 @@
 
 ## 实现与验证
 
-关卡、建筑、角色、动作、粒子和音效均由代码生成。移动使用带高程的矩形区域和柱体碰撞，边缘限制通行，竖井用交互切换层级。运行 `node tests/check.mjs` 检查路线连通和关键状态。该测试替换了渲染接口，战斗部分使用静止目标。
+四套独立的 GLB 蒙皮角色分别对应巡夜骑士、重甲卫士、骷髅和守钟人。动作根据骨骼局部坐标和攻击时序实时计算。场景由程序化建筑、扫描石材和独立场景模型组成。九件模型首次加载约 50 MB，建议使用开启硬件加速的桌面浏览器。
+
+移动使用带高程的矩形区域和柱体碰撞，边缘限制通行，竖井用交互切换层级。运行 `node tests/check.mjs` 检查路线连通和关键状态。该测试替换了渲染接口，战斗部分使用静止目标。运行 `node tests/art.mjs` 读取真实 GLB 几何和骨骼，检查人物高度、贴地位置及攻击各阶段是否存在无效变换。建议使用 Node.js 22 或更新版本。
 
 ## 第三方资源
 
-- [Three.js r170](https://github.com/mrdoob/three.js/tree/r170) 与 BufferGeometryUtils，MIT，见 [lib/LICENSE](lib/LICENSE)。工具模块的导入路径改为本地相对路径。
+- [角色和场景模型的原作者、源地址、CC BY 4.0 许可及修改说明](CREDITS.md)
+
+- [Three.js r170](https://github.com/mrdoob/three.js/tree/r170) 与 GLTFLoader、SkeletonUtils、BufferGeometryUtils，MIT，见 [lib/LICENSE](lib/LICENSE)。工具模块的导入路径改为本地相对路径。
 - [Poly Haven](https://polyhaven.com/license) 的 CC0 纹理与天空。使用了 [Medieval Blocks 02](https://polyhaven.com/a/medieval_blocks_02)、[Cobblestone Floor 08](https://polyhaven.com/a/cobblestone_floor_08)、[Stone Floor](https://polyhaven.com/a/stone_floor)、[Rock Wall 02](https://polyhaven.com/a/rock_wall_02) 和 [Kloofendal 48d Partly Cloudy Pure Sky](https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky)。天空经灰度和对比度处理。

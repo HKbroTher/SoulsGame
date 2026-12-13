@@ -120,23 +120,100 @@
     #dot {
       color: white;
     }
+
+    .title aside,
+    .title footer,
+    .title header {
+      display: none;
+    }
+    .title section {
+      background:
+        linear-gradient(
+          90deg,
+          #08090b24 12%,
+          transparent 30%,
+          #080a0dce 67%,
+          #080a0df5
+        ),
+        radial-gradient(ellipse, transparent 32%, #000b);
+    }
+    .title main {
+      width: 56%;
+      right: 2%;
+      top: 31%;
+      background: none;
+      color: #efdec1;
+      font-size: 5vw;
+      letter-spacing: 0.35vw;
+    }
+    strong,
+    u,
+    label {
+      display: block;
+      font-weight: 400;
+    }
+    strong {
+      font: 1vw Georgia;
+      letter-spacing: 0.55vw;
+      margin-top: 1.1vw;
+      color: #bfaa8a;
+    }
+    u {
+      font-size: 1.55vw;
+      letter-spacing: 0.55vw;
+      text-decoration: none;
+      margin: 6vh auto 2vh;
+      padding: 0.35em 0;
+      width: 60%;
+      border-block: 1px solid #b2996855;
+      background: linear-gradient(90deg, transparent, #89562640, transparent);
+    }
+    label {
+      color: #c3b7a2;
+      font-size: clamp(10px, 1vw, 16px);
+      letter-spacing: 0.17vw;
+    }
+    article {
+      bottom: 11%;
+      font-size: clamp(13px, 1.15vw, 18px);
+      letter-spacing: 2px;
+    }
+    #boss {
+      bottom: 13%;
+    }
+    i {
+      height: 7px;
+    }
+    #zone {
+      clear: both;
+      padding-top: 7px;
+    }
+    em {
+      font-size: 22px;
+      padding: 8px;
+    }
+    footer {
+      font-size: 15px;
+    }
   </style>
-  <section>
-    <aside>
-      <em>♢</em><i><b id="hp"></b></i><i style="width: 72%"><b id="st"></b></i
-      ><small id="zone"></small>
-    </aside>
-    <footer>
-      <span id="souls"></span>
-      <div id="flask"></div>
-    </footer>
-    <div id="boss">
-      第十三位守钟人 · 厄岚<i><b id="bh"></b></i>
-    </div>
-    <header></header>
-    <article></article>
-    <main></main>
-    <div id="dot"></div>
-  </section>
-  <script type="module" src="game.js"></script>
+  <body class="title">
+    <section>
+      <aside>
+        <em>♢</em><i><b id="hp"></b></i><i style="width: 72%"><b id="st"></b></i
+        ><small id="zone"></small>
+      </aside>
+      <footer>
+        <span id="souls"></span>
+        <div id="flask"></div>
+      </footer>
+      <div id="boss">
+        第十三位守钟人 · 厄岚<i><b id="bh"></b></i>
+      </div>
+      <header></header>
+      <article></article>
+      <main></main>
+      <div id="dot"></div>
+    </section>
+    <script type="module" src="game.js"></script>
+  </body>
 </html>

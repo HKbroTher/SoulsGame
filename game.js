@@ -30,10 +30,14 @@ function texture(name, color = true) {
 const sky = texture("sky");
 sky.mapping = T.EquirectangularReflectionMapping;
 scene.background = sky;
+scene.environment = sky;
+scene.environmentIntensity = 0.64;
+renderer.toneMapping = T.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.17;
 scene.backgroundIntensity = 0.88;
-scene.fog = new T.FogExp2(0x938d80, 0.023);
-scene.add(new T.HemisphereLight(0xe5ecff, 0x8e7362, 1.36));
-const sun = new T.DirectionalLight(0xffdea2, 2.55);
+scene.fog = new T.FogExp2(0x727f87, 0.031);
+scene.add(new T.HemisphereLight(0xb7d5ff, 0x736451, 0.95));
+const sun = new T.DirectionalLight(0xffdfae, 3.6);
 sun.position.set(-28, 42, -32);
 scene.add(sun);
 renderer.shadowMap.enabled = true;
@@ -296,21 +300,6 @@ box(world, wall, 0, -0.65, -5, 35, 0.6, 6);
 for (let x of [-9, 9]) tower(x, -54, 5, 34);
 arch(0, 6, -50, 14, 18);
 box(world, wall, 0, 13, -52, 17, 20, 3);
-for (let j = 0; j < 16; j++) {
-  let a = (j * PI) / 8;
-  box(
-    world,
-    gold,
-    sin(a) * 2.7,
-    18 + cos(a) * 2.7,
-    -50,
-    0.14,
-    5.6,
-    0.15,
-  ).rotation.z = -a;
-}
-for (let r of [2, 5.5, 6])
-  mesh(world, new T.TorusGeometry(r, 0.18, 6, 48), trim, 0, 18, -50);
 cyl(world, gold, 0, 22, -40, 3, 5, 1.4);
 cyl(world, gold, 0, 19.5, -40, 3.5, 0.6, 3);
 cyl(world, iron, 0, 30, -40, 0.23, 14);
@@ -340,26 +329,50 @@ const haloMat = new T.SpriteMaterial({
   blending: T.AdditiveBlending,
   depthWrite: false,
 });
+// View-facing flames. Different world positions sample different sections
+// of the same advected noise field, so torches never flare in lockstep.
+const emberMat = new T.ShaderMaterial({
+  transparent: true,
+  depthWrite: false,
+  blending: T.AdditiveBlending,
+  uniforms: { clock: { value: 0 } },
+  vertexShader: `
+ varying vec2 vUv;
+ varying float phase;
+ void main(){
+  vUv=uv;
+  vec4 center=modelViewMatrix*vec4(0.,0.,0.,1.);
+  phase=modelMatrix[3].x+modelMatrix[3].z*1.23;
+  center.xy+=position.xy*vec2(.78,1.);
+  gl_Position=projectionMatrix*center;
+ }`,
+  fragmentShader: `
+ varying vec2 vUv;
+ varying float phase;
+ uniform float clock;
+ float hash(vec2 p){return fract(sin(dot(p,vec2(98.31,12.439)))*4358.3);}
+ float noise(vec2 p){
+  vec2 f=fract(p),i=floor(p);f=f*f*(3.-2.*f);
+  return mix(mix(hash(i),hash(i+vec2(1.,0.)),f.x),mix(hash(i+vec2(0.,1.)),hash(i+1.),f.x),f.y);
+ }
+ void main(){
+  float t=clock*3.1+phase;
+  vec2 p=vec2(vUv.x-.5,vUv.y);
+  p.x+=.105*sin(6.*p.y-t)*p.y;
+  float n=noise(vec2(10.*p.x,4.*p.y-t))+.48*noise(vec2(17.*p.x,7.*p.y-1.65*t));
+  float f=(1.-p.y)*.47-abs(p.x)*1.58-.34+.31*n;
+  float alpha=smoothstep(.06,.19,p.y)*(1.-smoothstep(.76,.99,p.y))*smoothstep(.01,.16,f);
+  gl_FragColor=vec4(mix(vec3(1.,.18,.012),vec3(1.,.91,.42),smoothstep(.12,.39,f)),alpha);
+ }`,
+});
+const emberPlane = new T.PlaneGeometry();
 function lamp(x, y, z, lit = false) {
-  cyl(world, iron, x, y + 0.45, z, 0.18, 0.9, 0.08);
-  cyl(world, gold, x, y + 0.93, z, 0.15, 0.3, 0.44);
   const f = group(scene, x, y + 1, z);
-  for (let j = 0; j < 5; j++)
-    cyl(
-      f,
-      j % 2 ? fire : white,
-      rnd() * 0.36 - 0.18,
-      0.2,
-      rnd() * 0.36 + 0.0 - 0.18,
-      0.13,
-      rnd() * 0.56 + 0.32,
-      0,
-      5,
-    ).rotation.z = rnd() * 0.48 - 0.24;
+  const plume = new T.Mesh(emberPlane, emberMat);
+  plume.position.y = 0.42;
+  f.add(plume);
   const halo = new T.Sprite(haloMat);
   halo.scale.set(3, 3, 1);
-  f.add(halo);
-  batch(f);
   f.add(halo);
   flames.push(f);
   if (lit) {
@@ -376,6 +389,27 @@ for (let s of [-1, 1]) {
   for (let x of [12, 0, -12]) lamp(x, -5, -5 + s * 2, s == -1);
 }
 lamp(-1, 0, 23, true);
+// Set the western stair inside a ruined buttressed arcade.
+for (let side of [-1, 1]) {
+  const x = -22 + side * 3.5;
+  for (let i = 0; i < 8; i++) {
+    const h = (i + 1) * 0.75;
+    box(world, wall, x, h / 2, -i - 0.5, 1, h + 1, 1);
+    box(world, trim, x, h + 0.58, -i - 0.5, 1.16, 0.21, 1.05);
+  }
+  for (let i = 0; i < 3; i++) lamp(x, 0.78 + 2.25 * i, -0.5 - 3 * i, i === 0);
+  for (let i = 0; i < 5; i++) {
+    const x = -15 + 2 * i;
+    box(world, wall, x, 0.27, 6 + 2.54 * side, 1.94, 0.64, 0.38);
+    box(world, trim, x, 0.62, 6 + 2.54 * side, 1.97, 0.11, 0.47);
+    box(world, wall, x, 6.22, -14 + side * 3, 1.95, 0.48, 0.45);
+  }
+}
+for (let i = 0; i < 4; i++) {
+  const z = 7 - i * 6;
+  arch(-29, 0, z, 6, 9 + i * 0.8, PI / 2);
+  box(world, wall, -30, -6, z, 2, 18, 6);
+}
 const gate = group(scene, 0, 0, 0);
 for (let i = -6; i <= 6; i++) cyl(gate, iron, i * 0.4, 2.4, 0, 0.075, 5);
 for (let i = 1; i < 5; i++) box(gate, gold, 0, i, 0, 5.3, 0.09, 0.18);
@@ -424,131 +458,46 @@ for (let s of [-1, 1])
 // Recessed lancets behind the high altar.
 for (let x of [-10, -5, 0, 5, 10]) {
   arch(x, 6, -49.7, 4.7, 6);
-  box(world, iron, x, 9.1, -50.32, 3.7, 6, .3);
-  for (let j of [-1, 0, 1]) {
-    const h = j ? 3.8 : 5.1;
-    box(world, gold, x+j, 7+h/2, -50.1, .55, h, .16);
-    box(world, fire, x+j, 7+h/2, -50, .15, h, .08);
-  }
+  box(world, iron, x, 9.1, -50.32, 3.7, 6, 0.3);
 }
 for (let j = 0; j < 3; j++) {
-  mesh(world, new T.TorusGeometry(4+j*.35,.042,6,72),gold,0,6.03,-40).rotation.x=PI/2;
+  mesh(
+    world,
+    new T.TorusGeometry(4 + j * 0.35, 0.042, 6, 72),
+    gold,
+    0,
+    6.03,
+    -40,
+  ).rotation.x = PI / 2;
 }
 const altarLight = new T.PointLight(0xff9b43, 95, 16);
 altarLight.position.set(0, 10, -42);
 scene.add(altarLight);
+const rim = new T.DirectionalLight(0xbddafa, 1.05);
+rim.position.set(4, 5, 8);
+scene.add(rim);
+const chapel = new T.PointLight(0xffbf79, 150, 14);
+chapel.position.set(3, 10, -34);
+scene.add(chapel);
 batch(world);
 const ring = orb(scene, white, 22, -4, -5, 0.21),
   seal = orb(scene, white, -26, 7, -17, 0.2);
-const steel = mat(0x70747b, { metalness: 0.42, roughness: 0.39 }),
-  bone = mat(0xb8a488);
 function knight(x, y, z, type) {
-  const hero = type == "hero",
-    lord = type == "lord",
-    heavy = lord || type == "guard",
-    armor = hero ? steel : heavy ? iron : bone,
-    edge = hero || heavy ? gold : iron;
-  let root = group(scene, x, y, z),
-    body = group(root, 0, 1, 0),
-    arm = group(body, 0.39, 0.39, 0),
-    legs = [];
-  root.scale.setScalar(lord ? 1.86 : heavy ? 1.21 : hero ? 1 : 0.92);
-  orb(body, armor, 0, 0.22, 0, 0.355, 0.46, 0.235);
-  cyl(body, cloth, 0, -0.12, 0, 0.39, 0.5, 0.25);
-  for (let j of [-0.05, 0.04, 0.5]) cyl(body, edge, 0, j, 0, 0.32, 0.045);
-  orb(body, armor, 0, 0.73, 0, 0.226, 0.29, 0.23);
-  cyl(body, edge, 0, 0.87, 0, 0.24, 0.044);
-  box(body, black, 0, 0.74, -0.19, 0.38, 0.084, 0.1);
-  box(body, hero ? white : red, 0, 0.735, -0.246, 0.27, 0.026, 0.02);
-  box(body, edge, 0, 0.66, -0.26, 0.045, 0.3, 0.036);
-  for (let i of [-1, 1]) {
-    orb(body, armor, i * 0.35, 0.41, 0, 0.216, 0.214, 0.26);
-    orb(body, edge, i * 0.35, 0.346, 0, 0.23, 0.085, 0.27);
-    if (lord)
-      for (let k = 0; k < 3; k++)
-        cyl(
-          body,
-          gold,
-          i * (0.1 + k * 0.06),
-          1,
-          0,
-          0.067,
-          0.9 - k * 0.13,
-          0,
-        ).rotation.z = -i * 0.21;
-    let l = group(root, 0.157 * i, 0.84, 0);
-    legs.push(l);
-    cyl(l, iron, 0, -0.39, 0, 0.103, 0.78, 0.135);
-    orb(l, armor, 0, -0.4, -0.07, 0.13, 0.16, 0.13);
-    orb(l, armor, 0, -0.765, -0.05, 0.14, 0.11, 0.21);
-    batch(l);
-  }
-  for (let i = -5; i <= 5; i++) {
-    let h = hero || lord ? 1.24 + 0.09 * cos(i * 4) : 0.66;
-    box(
-      body,
-      hero ? cloth : heavy ? matCape : iron,
-      i * 0.066,
-      0.48 - h / 2,
-      0.28 - 0.004 * i * i,
-      0.079,
-      h,
-      0.06,
-    ).rotation.x = -0.16;
-  }
-  cyl(body, armor, -0.4, 0.09, 0, 0.1, 0.65);
-  if (type == "guard" || hero) {
-    let shield = group(body, -0.46, 0.04, -0.16);
-    shield.rotation.y = 1.16;
-    for (let [m, r, z] of [
-      [edge, 0.45, 0],
-      [iron, 0.4, -0.04],
-      [edge, 0.13, -0.1],
-    ])
-      cyl(shield, m, 0, 0, z, r, 0.08).rotation.x = PI / 2;
-    box(shield, edge, 0, 0, -0.11, 0.055, 0.74, 0.05);
-  }
-  cyl(arm, armor, 0, -0.3, 0, 0.1, 0.6);
-  orb(arm, iron, 0, -0.6, 0, 0.126);
-  box(arm, edge, 0, -0.6, -0.23, 0.44, 0.075, 0.08);
-  box(arm, iron, 0, -0.6, 0, 0.07, 0.07, 0.55);
-  cyl(
-    arm,
-    hero ? steel : heavy ? gold : iron,
-    0,
-    -0.6,
-    -0.99,
-    heavy ? 0.16 : 0.095,
-    1.56,
-    0.01,
-    4,
-  ).rotation.x = -PI / 2;
-  if (hero) {
-    mesh(body, new T.TorusGeometry(0.164, 0.018, 4, 24), gold, 0, 0.06, 0.398);
-    box(body, gold, 0, -0.06, 0.427, 0.025, 0.73, 0.038).rotation.x = -0.16;
-    for (let i = -4; i <= 4; i++)
-      box(
-        body,
-        gold,
-        i * 0.066,
-        -0.65 + 0.09 * cos(i * 4),
-        0.457 - 0.004 * i * i,
-        0.068,
-        0.028,
-        0.028,
-      );
-  }
-  batch(arm);
-  body.remove(arm);
-  batch(body);
-  body.add(arm);
+  const lord = type === "lord",
+    heavy = lord || type === "guard",
+    hero = type === "hero";
+  const root = group(scene, x, y, z),
+    body = group(root, 0, 1, 0);
+  root.scale.setScalar(lord ? 2.2 : heavy ? 1.21 : hero ? 1 : 0.92);
   const shadow = mesh(
     root,
-    new T.CircleGeometry(0.54, 20),
+    new T.CircleGeometry(0.91, 20),
     new T.MeshBasicMaterial({
-      color: 0x100a08,
+      color: 0x040301,
+      map: haloMat.map,
+      depthWrite: false,
       transparent: true,
-      opacity: 0.58,
+      opacity: 0.96,
     }),
     0,
     0.038,
@@ -560,8 +509,6 @@ function knight(x, y, z, type) {
   return {
     root,
     body,
-    arm,
-    legs,
     p: root.position,
     home: root.position.clone(),
     hp: life,
@@ -644,10 +591,12 @@ function panel(s, h) {
 function menu() {
   panel(
     "缄 钟 修 院",
-    "A B B E Y　 O F　 S I L E N C E<br>点击踏入雾境　·　Esc 暂停<br>WASD 移动　鼠标转向　左键轻击　右键重击　Q 锁定<br>空格翻滚　Shift 疾跑　R 饮药　E 交互",
+    mode === "title"
+      ? "<strong>ABBEY OF SILENCE</strong><u>点击踏入雾境</u><label>键鼠操作　 ·　 Esc 查看按键</label>"
+      : "点击继续<br>WASD 移动　鼠标转向　左键轻击　右键重击　Q 锁定<br>空格翻滚　Shift 疾跑　R 饮药　E 交互",
   );
 }
-menu();
+let ready = false;
 function rest() {
   for (let a of [P, ...enemies]) {
     a.hp = a.lord && save.win ? 0 : a.life;
@@ -655,12 +604,14 @@ function rest() {
     a.cd = a.hit = a.yaw = 0;
     a.atk = null;
     a.root.visible = a.hp > 0;
+    a.root.rotation.y = 0;
+    a.animate?.(1, false, null, 0, 0, time);
     a.alert = false;
   }
   fight = false;
   P.life = P.hp = 100 + 15 * (save.lv || 0);
   yaw = 0;
-  pitch = 0.17;
+  pitch = 0.14;
   flasks = save.ring ? 6 : 4;
   st = 100;
   roll = heal = dead = 0;
@@ -808,7 +759,7 @@ function attack(heavy) {
 }
 oncontextmenu = (e) => e.preventDefault();
 onmousedown = (e) => {
-  if (mode == "end") return;
+  if (!ready || mode == "end") return;
   if (mode != "play") {
     audio ??= new AudioContext();
     audio.resume();
@@ -1025,14 +976,9 @@ function tick(a, dt) {
       st = T.MathUtils.clamp(st + dt * (run ? -19 : 26), 0, 100);
     }
   }
-  let swing = 0,
-    atk = a.atk;
+  let atk = a.atk;
   if (atk) {
     atk.t += dt;
-    swing =
-      min(1, atk.t / atk.wind) -
-      min(1, max(0, (atk.t - atk.wind) * 5)) * 1.8 +
-      max(0, atk.t - atk.wind - 0.2) * 2;
     if (atk.t >= atk.wind && !atk.done) {
       atk.done = true;
       if (hero) {
@@ -1055,21 +1001,8 @@ function tick(a, dt) {
     }
     if (atk.t >= atk.total) a.atk = null;
   }
-  if (walking) a.walk += dt * 10;
   a.root.rotation.y = a.yaw;
-  a.body.rotation.y = swing * 0.67;
-  a.body.rotation.x = a.hit * 1.3;
-  a.arm.rotation.x = hero && heal ? 2.3 : 0.15 + swing * 1.78;
-  a.arm.rotation.z = -0.16 + swing * 0.64;
-  a.legs.forEach(
-    (l, i) => (l.rotation.x = walking ? sin(a.walk + i * PI) * 0.61 : 0),
-  );
-  a.body.position.y =
-    1 + (walking ? abs(sin(a.walk)) * 0.05 : sin(time * 3) * 0.013);
-  if (hero) {
-    a.body.rotation.x -= roll ? 2 * PI * (1 - roll / 0.54) : 0;
-    a.body.position.y -= roll ? 0.25 : 0;
-  }
+  a.animate?.(dt, walking, atk, hero ? roll : 0, hero ? heal : 0, time);
 }
 function update(dt) {
   time += dt;
@@ -1103,7 +1036,9 @@ function update(dt) {
 function draw() {
   let v = P.p.clone();
   v.y += 1.36;
-  let back = lock ? 5.3 : 4.55;
+  let back = lock ? 5.05 : 3.85;
+  v.addScaledVector(new V(cos(yaw), 0, -sin(yaw)), fight ? 0.83 : 0.43);
+
   if (P.p.y < -2 && P.p.z < 0) back = 3.65;
   cam.position.copy(v).addScaledVector(ahead(yaw), -back * cos(pitch));
   cam.position.y += back * sin(pitch);
@@ -1132,6 +1067,11 @@ function draw() {
       break;
     }
   }
+  if (mode === "title") {
+    cam.position.set(0.74, 1.57, 24.88);
+    v.set(-1.12, 1.45, 25.89);
+  }
+  document.body.className = mode === "title" ? "title" : "";
   cam.lookAt(v);
   cam.updateMatrixWorld();
   $("header").style.opacity = msg > 0 ? 1 : 0;
@@ -1164,12 +1104,18 @@ function draw() {
     "saturate(.79) contrast(1.12) brightness(" +
     (dead ? 0.45 : P.hit ? 1.45 : 1) +
     ")";
+  emberMat.uniforms.clock.value = time;
   renderer.render(scene, cam);
 }
 let last = performance.now();
 function frame(t) {
   let dt = min(0.1, (t - last) / 1000);
   last = t;
+  if (mode === "title") {
+    time += dt;
+    P.animate(dt, false, null, 0, 0, time);
+    ash.position.y = -time % 3;
+  }
   if (mode == "play")
     while (dt > 0) {
       update(min(0.016, dt));
@@ -1178,4 +1124,20 @@ function frame(t) {
   draw();
   requestAnimationFrame(frame);
 }
-requestAnimationFrame(frame);
+
+if (typeof window !== "undefined") {
+  const progress = (n, total) =>
+    panel("缄 钟 修 院", "载入修院　" + n + " / " + total);
+  progress(0, 9);
+  import("./art.js")
+    .then(({ loadArt }) => loadArt(scene, [P, ...enemies], flames, progress))
+    .then(() => {
+      menu();
+      ready = true;
+      requestAnimationFrame(frame);
+    })
+    .catch((e) => {
+      console.error(e);
+      panel("载入失败", "请检查网络并刷新页面");
+    });
+}
