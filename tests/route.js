@@ -37,11 +37,17 @@ go(-22, -14, 6);
 action()[1]();
 if (bank != 74) throw Error("lost");
 go(0, -14, 6);
+for (const boss of bosses) save[boss.id] = true;
 go(0, -28, 6);
 tick(B, 0.016);
 if (!fight) throw Error("fight");
 go(0, -37, 6);
-for (let i = 0; i < 12; i++) {
+for (let i = 0; i < 42; i++) {
+  if (warded === B) {
+    go(ward.position.x, ward.position.z, 6);
+    advanceWard(B, 0.016);
+    go(0, -37, 6);
+  }
   st = 100;
   attack(true);
   for (let j = 0; j < 65; j++) tick(P, 0.016);

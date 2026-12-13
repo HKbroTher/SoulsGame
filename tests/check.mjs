@@ -1,9 +1,10 @@
 // Run the real level and combat code with rendering and DOM APIs stubbed.
+import { districts } from "../districts.js";
 import fs from "node:fs";
 import * as T from "../lib/three.module.js";
 import { mergeGeometries } from "../lib/BufferGeometryUtils.js";
-const src = fs.readFileSync("game.js", "utf8").split("\n").slice(2).join("\n");
-const checks = ["controller", "route"]
+const src = fs.readFileSync("game.js", "utf8").split("\n").slice(3).join("\n");
+const checks = ["controller", "combat", "roads", "pilgrimage", "rites", "route"]
   .map((name) => fs.readFileSync("tests/" + name + ".js", "utf8"))
   .join("\n");
 const mock = {
@@ -31,6 +32,7 @@ const doc = {
   }),
 };
 new Function(
+  "districts",
   "T",
   "mergeGeometries",
   "document",
@@ -39,4 +41,4 @@ new Function(
   "innerHeight",
   "requestAnimationFrame",
   src + "\n" + checks + ';console.log(checks.length,"waypoints passed")',
-)(mock, mergeGeometries, doc, {}, 900, 530, () => {});
+)(districts, mock, mergeGeometries, doc, {}, 900, 530, () => {});

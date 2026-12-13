@@ -195,24 +195,129 @@
     footer {
       font-size: 15px;
     }
+
+    #book:not(:empty) {
+      position: absolute;
+      inset: 50% auto auto 50%;
+      transform: translate(-50%, -50%);
+      background: linear-gradient(125deg, #18191afa, #090907fa);
+      box-shadow: 0 0 80px #000;
+      border: 1px solid #736349;
+      outline: 1px solid #75695088;
+      outline-offset: -7px;
+      width: min(760px, 86vw);
+      padding: 2vh 4vw 3vh;
+      text-align: center;
+      line-height: 1.7;
+      font-size: clamp(13px, 2.18vh, 20px);
+    }
+    #book h2 {
+      margin: 0.45em;
+      font-weight: 400;
+      letter-spacing: 0.18em;
+    }
+    #book small,
+    #book p {
+      color: #c2b59f;
+      letter-spacing: 0.05em;
+    }
+    #book .chosen {
+      background: linear-gradient(90deg, transparent, #924721, transparent);
+      color: white;
+    }
+    .atlas {
+      display: grid;
+      grid-template-columns: 63% 37%;
+      text-align: left;
+      align-items: center;
+    }
+    .atlas svg {
+      width: 100%;
+      max-height: 53vh;
+    }
+    #goal {
+      position: absolute;
+      right: 4%;
+      top: 5%;
+      font-size: clamp(12px, 1.22vw, 18px);
+      letter-spacing: 2px;
+    }
+    .title #goal {
+      display: none;
+    }
+    header {
+      font-size: clamp(17px, 2vw, 29px);
+      max-width: 78%;
+      left: 11%;
+      letter-spacing: 0.12em;
+    }
+
+    .glyphs,
+    .knobs {
+      display: flex;
+      justify-content: center;
+      flex-wrap: wrap;
+      gap: 0.75em;
+    }
+    .glyphs div {
+      border: 1px solid #b87d44;
+      box-shadow: 0 0 18px #f78a3033 inset;
+      font-size: 1.35em;
+      padding: 0.8em;
+      color: #ffbd70;
+      background: #482e16;
+    }
+    .glyphs .solved {
+      color: #bfe8d9;
+      background: #1e3732;
+      border-color: #75aa98;
+    }
+    .knobs {
+      margin-top: 2em;
+    }
+    .knobs div {
+      min-width: 18%;
+      padding: 5px;
+      border-bottom: 1px solid #6d6052;
+    }
+    #dot {
+      text-align: center;
+      line-height: 1.1;
+      font-size: 22px;
+    }
+    .vital {
+      width: 76px;
+      height: 4px;
+      background: #120d0b;
+      box-shadow:
+        0 0 0 1px #ad9765,
+        0 1px 4px black;
+    }
+    .vital div {
+      height: 100%;
+      background: #b84126;
+    }
   </style>
   <body class="title">
     <section>
       <aside>
         <em>♢</em><i><b id="hp"></b></i><i style="width: 72%"><b id="st"></b></i
-        ><small id="zone"></small>
+        ><small id="zone"></small><small id="guard"></small>
       </aside>
       <footer>
         <span id="souls"></span>
         <div id="flask"></div>
       </footer>
       <div id="boss">
-        第十三位守钟人 · 厄岚<i><b id="bh"></b></i>
+        <span id="bname" style="float: none">第十三位守钟人 · 厄岚</span
+        ><i><b id="bh"></b></i>
       </div>
       <header></header>
       <article></article>
       <main></main>
       <div id="dot"></div>
+      <div id="goal"></div>
+      <div id="book"></div>
     </section>
     <script type="module" src="game.js"></script>
   </body>

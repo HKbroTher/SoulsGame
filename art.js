@@ -7,6 +7,15 @@ const loader = new GLTFLoader(),
   models = {},
   V = T.Vector3;
 const boneNames = {
+  fiend:
+    "Spine1_M_017 Hip_L_085 Knee_L_088 Ankle_L_089 Hip_R_02 Knee_R_05 Ankle_R_06 Shoulder_L_057 Elbow_L_060 Shoulder_R_00 Elbow_R_024 Wrist_R_027".split(
+      " ",
+    ),
+  ossuary:
+    "MidSection_35 Leg_L_46 Leg_L001_45 Foot_L_44 Leg_R_50 Leg_R001_49 Foot_R_48 Arm_L_18 Forearm_L_17 Arm_R_33 Forearm_R_32 Hand_R_31".split(
+      " ",
+    ),
+  titan: [],
   hero: [
     "spine_01_014",
     "thigh_l_02",
@@ -50,6 +59,45 @@ function rig(a) {
     hollow = type === "hollow";
   const { scene, animations } = models[type],
     model = clone(scene);
+  if (type === "titan") {
+    const mixer = new T.AnimationMixer(model);
+    const actions = Object.fromEntries(
+      animations.map((clip) => [clip.name, mixer.clipAction(clip)]),
+    );
+    actions.Idle.play();
+    mixer.update(0.016);
+    model.updateMatrixWorld(true);
+    const bounds = new T.Box3().setFromObject(model, true);
+    const pivot = new T.Group();
+    pivot.scale.setScalar(2 / (bounds.max.y - bounds.min.y));
+    pivot.rotation.y = Math.PI;
+    pivot.position.y = -1;
+    model.position.y -= bounds.min.y;
+    a.body.add(pivot);
+    pivot.add(model);
+    let current = actions.Idle;
+    a.animate = (dt, moving, atk) => {
+      const next = atk
+        ? atk.heavy
+          ? actions.Attack3
+          : actions.Attack1
+        : moving
+          ? actions.Walk
+          : actions.Idle;
+      if (next !== current) {
+        current.fadeOut(0.12);
+        next.reset().fadeIn(0.12).play();
+        if (atk) {
+          next.setLoop(T.LoopOnce, 1);
+          next.clampWhenFinished = true;
+          next.setDuration(atk.total);
+        }
+        current = next;
+      }
+      mixer.update(dt);
+    };
+    return;
+  }
   if (animations.length) {
     const mixer = new T.AnimationMixer(model);
     mixer.clipAction(animations[0]).play();
@@ -89,6 +137,17 @@ function rig(a) {
     const hand = model.getObjectByName("QuickRigCharacter_LeftHand_015");
     hand.attach(model.getObjectByName("joint1_022"));
   }
+  let wings;
+  if (a.elite && type === "fiend") {
+    wings = new T.Group();
+    const feathers = models.wings.scene.clone();
+    wings.add(feathers);
+    const bounds = new T.Box3().setFromObject(feathers);
+    wings.scale.setScalar(4.45 / (bounds.max.x - bounds.min.x));
+    wings.position.set(0, 0.155, 0.06);
+    wings.rotation.y = Math.PI;
+    a.body.add(wings);
+  }
   const q = new T.Quaternion(),
     angles = new T.Euler();
   function pose(i, x = 0, y = 0, z = 0) {
@@ -116,6 +175,7 @@ function rig(a) {
     return low;
   }
   const sole = support();
+  let guardWeight = 0;
   let speed = 0,
     phase = 0,
     lateral = 0,
@@ -134,6 +194,7 @@ function rig(a) {
           : 2.05;
     phase += (dt * velocity * 2 * Math.PI) / stride;
     const damp = (value, target) => T.MathUtils.damp(value, target, 17, dt);
+    guardWeight = damp(guardWeight, a.guarding ? 1 : 0);
     speed = damp(speed, Math.min(1, velocity / 2.6));
     forward = damp(forward, vz / Math.max(velocity, 0.1));
     lateral = damp(lateral, vx / Math.max(velocity, 0.1));
@@ -151,8 +212,14 @@ function rig(a) {
       wind = smooth(t, 0, w * 0.75) * (1 - smooth(t, w * 0.68, w + 0.012));
       cut = smooth(t, w * 0.65, w + 0.012) * (1 - smooth(t, w + 0.06, total));
     }
+    if (wings) {
+      wings.rotation.x =
+        -0.46 + 0.17 * Math.sin(time * 3) + wind * 0.51 - cut * 0.28;
+      wings.rotation.z = gait * 0.08;
+      wings.position.y = 0.155 + breath - 0.26 * cut;
+    }
     const heavy = attack?.heavy ? 1 : 0;
-    const side = lord ? -1 : 1;
+    const side = lord || attack?.chain === 1 ? -1 : 1;
     const load = wind * (0.05 + 0.1 * heavy) + cut * 0.075;
     const dip = 0.038 * speed * Math.abs(Math.sin(phase));
     pose(
@@ -183,7 +250,17 @@ function rig(a) {
       pose(k + 1, bend);
       pose(k + 2, -thigh - bend * 0.94 + 0.14 * lift, 0, Math.atan2(x, down));
     }
-    if (lord) {
+    if (type === "fiend") {
+      pose(7, -0.62 - 0.2 * gait - 0.9 * cut, -0.34 * cut, -0.19);
+      pose(8, -0.69 + 0.52 * cut);
+      pose(
+        9,
+        -0.56 + 0.2 * gait - 1.58 * wind - 0.71 * cut,
+        0.51 * wind - 0.59 * cut,
+        0.19 - 0.72 * wind,
+      );
+      pose(10, -0.63 + 0.53 * cut);
+    } else if (lord || type === "ossuary") {
       pose(
         7,
         -(1.19 + heavy * 0.44) * wind + 0.73 * cut,
@@ -195,11 +272,11 @@ function rig(a) {
     } else {
       pose(
         7,
-        gait * 0.36 - 0.21 - 0.53 * tuck,
-        0.15 * wind,
-        hero ? -0.52 : 0.06,
+        gait * 0.36 - 0.21 - 0.98 * guardWeight - 0.53 * tuck,
+        0.15 * wind + 0.48 * guardWeight,
+        hero ? -0.52 - 0.25 * guardWeight : 0.06,
       );
-      pose(8, -0.26 - 0.64 * tuck, hero ? -0.23 : 0);
+      pose(8, -0.26 - 0.64 * tuck, hero ? -0.23 - 0.54 * guardWeight : 0);
       pose(
         9,
         -0.35 * gait -
@@ -229,9 +306,10 @@ function rig(a) {
   };
   a.animate(0, false, null, 0, 0, 0);
 }
-export async function loadArt(scene, actors, flames, progress) {
+export async function loadArt(scene, actors, flames, progress, sites = []) {
   const names = [
     ...Object.keys(boneNames),
+    "wings",
     "tree",
     "saint",
     "lancet",
@@ -242,10 +320,24 @@ export async function loadArt(scene, actors, flames, progress) {
   await Promise.all(
     names.map(async (key) => {
       const gltf = await loader.loadAsync("assets/" + key + ".glb");
+      if (key === "ossuary") {
+        const debris = [];
+        gltf.scene.traverse((o) => {
+          if (!o.isMesh) return;
+          if (!o.isSkinnedMesh && o.name !== "Object_18") debris.push(o);
+          o.material = new T.MeshStandardMaterial({
+            map: o.material.map,
+            color: 0xd4c0a1,
+            roughness: 0.85,
+          });
+        });
+        debris.forEach((o) => o.removeFromParent());
+      }
       models[key] = gltf;
       gltf.scene.traverse((o) => {
         if (!o.isMesh) return;
         const m = o.material;
+        if (key === "fiend") m.color.setHex(0x766469);
         if (key === "hollow") m.color.setHex(0xa59880);
         if (key === "lord") {
           m.emissiveMap = m.map;
@@ -265,7 +357,17 @@ export async function loadArt(scene, actors, flames, progress) {
       progress(++done, names.length);
     }),
   );
-  actors.forEach(rig);
+  actors.forEach((a) => {
+    rig(a);
+    if (!a.elite) return;
+    a.body.traverse((o) => {
+      if (!o.isMesh) return;
+      o.material = o.material.clone();
+      o.material.emissiveMap = o.material.map;
+      o.material.emissive?.setHex([0x398c76, 0xf04e0e, 0x8f52ca][a.nest.i]);
+      o.material.emissiveIntensity = 0.52;
+    });
+  });
   function place(name, x, y, z, h, angle = 0) {
     const m = models[name].scene.clone(),
       bounds = new T.Box3().setFromObject(m);
@@ -279,6 +381,7 @@ export async function loadArt(scene, actors, flames, progress) {
     g.position.set(x, y, z);
     g.rotation.y = angle;
   }
+  for (const args of sites) place(...args);
   for (const f of flames)
     place("torch", f.position.x, f.position.y - 1.03, f.position.z, 1.15);
   for (let s of [-1, 1]) {

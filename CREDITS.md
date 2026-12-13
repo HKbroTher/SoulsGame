@@ -13,3 +13,11 @@ These models are licensed under [Creative Commons Attribution 4.0](https://creat
 - **torch.glb** · [Medieval Torch (worn)](https://sketchfab.com/3d-models/medieval-torch-worn-16e59c78217d42c195492089d7f398c5) by reddification (https://sketchfab.com/reddification)
 
 Stelae knight concept by [Shuohan](https://www.artstation.com/artwork/KE3Yr).
+
+- **fiend.glb** · [Demon Creature](https://sketchfab.com/3d-models/demon-creature-3be2659730ea4e21853f925e05f2b089) by Kailash H Kanojia (https://sketchfab.com/CG.Aatist) · CC BY 4.0, adapted poses and materials
+
+- **titan.glb** · [Drugdör The Golem Animated](https://sketchfab.com/3d-models/drugdor-the-golem-animated-19c1855bdb2c4cdc89da2cfb64da48cf) by Phons (https://sketchfab.com/Phons) · CC BY 4.0, adapted poses and materials
+
+- **ossuary.glb** · [Bone Golem](https://sketchfab.com/3d-models/bone-golem-2a91fe1bf3fa492bb683bb253ef45e33) by Tor Halle-McIntyre (https://sketchfab.com/mophs) · CC BY 4.0, adapted poses and materials
+
+- **wings.glb** · [Fallen Angel](https://sketchfab.com/3d-models/fallen-angel-2cc3a0234ed34973a5c2cca73f0332b2) by [Adipriatna](https://sketchfab.com/adipriatna) · CC BY 4.0, mounted on the celestial guardian and animated at runtime.

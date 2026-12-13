@@ -19,7 +19,15 @@ globalThis.Request = class extends NativeRequest {
   }
 };
 const scene = new T.Scene();
-const actors = ["hero", "lord", "guard", "hollow"].map((type) => {
+const actors = [
+  "hero",
+  "lord",
+  "guard",
+  "hollow",
+  "fiend",
+  "ossuary",
+  "titan",
+].map((type) => {
   const body = new T.Group();
   body.position.y = 1;
   scene.add(body);
