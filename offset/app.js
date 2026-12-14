@@ -1,3 +1,4 @@
+import { maps } from "./maps.js";
 import { world, step, spawn, assist, clamp, gun, travel } from "./game.js";
 import { prefs, axes } from "./input.js";
 import * as ui from "./ui.js";
@@ -75,6 +76,8 @@ function leave() {
   start.querySelector("span").textContent = "部署出击";
   w = null;
   overlay.reset();
+  ui.showMap(ui.mapChoice);
+  $("#mapChoice").disabled = false;
   $("#network").disabled = false;
   $("#record").disabled = false;
 }
@@ -105,6 +108,7 @@ function finish() {
     b = w.score[1 - p.team];
   const data = {
     time: Date.now(),
+    map: w.map,
     win: +(a > b),
     a,
     b,
@@ -156,6 +160,7 @@ function chooseAgain() {
   unlock();
   lobby.hidden = false;
   $("#home").textContent = "返回大厅";
+  $("#mapChoice").disabled = true;
   $("#network").disabled = true;
   $("#record").disabled = true;
   start.disabled = false;
@@ -214,7 +219,9 @@ function connect() {
       "/play",
   ));
   socket.onopen = () =>
-    socket.send(JSON.stringify({ room: ui.room, kit: ui.selected }));
+    socket.send(
+      JSON.stringify({ room: ui.room, kit: ui.selected, map: ui.mapChoice }),
+    );
   const timer = setTimeout(() => {
     if (mode === "waiting" && socket === ws) {
       leave();
@@ -240,6 +247,10 @@ function connect() {
     }
     const old = w?.players[id];
     w = data;
+    if (!old) {
+      ui.showMap(w.map);
+      if (ui.mapChoice !== w.map) toast("跟随房间进入 " + maps[w.map].name);
+    }
     networkFrame = performance.now();
     const p = self();
     if (!old || (p.alive && !old.alive)) {
@@ -276,6 +287,7 @@ function deploy() {
   }
   mode = "waiting";
   finished = false;
+  $("#mapChoice").disabled = true;
   $("#network").disabled = true;
   $("#record").disabled = true;
   start.querySelector("span").textContent = ui.room ? "连接房间…" : "载入场地…";
@@ -286,18 +298,19 @@ function deploy() {
         if (!view) view = createView(canvas);
         if (ui.room) connect();
         else {
-          w = world();
+          w = world(ui.mapChoice);
           id = 0;
           const p = self();
           p.bot = false;
           p.name = "UNIT-01";
           spawn(w, p, ui.selected);
           // Place the first runner facing an open lane.
-          p.x = 8;
+          p.x = [8, 8, -3, 0][w.map];
           p.z = 27;
-          p.yaw = 0.025;
+          p.yaw = [0.025, -0.31, -0.32, -0.06][w.map];
           for (const ally of w.players)
-            if (ally !== p && !ally.team && ally.x === 8) ally.x = 0;
+            if (ally !== p && !ally.team && ally.x === p.x)
+              ally.x = p.x === 8 ? 0 : 8;
           enter();
         }
       } catch (err) {
@@ -356,10 +369,13 @@ window.addEventListener("keydown", (e) => {
     e.preventDefault();
     keyDown(e.code);
   } else {
+    if (e.code === "Enter" && document.activeElement === $("#mapChoice"))
+      return;
     if (e.code === "Enter") {
       e.preventDefault();
       deploy();
     }
+    if (mode === "lobby" && e.code === "KeyM") ui.mapMenu();
     if (/^Digit[123]$/.test(e.code)) ui.select(+e.key - 1);
     if (["ArrowUp", "ArrowDown"].includes(e.code))
       ui.select(ui.selected + (e.code === "ArrowUp" ? -1 : 1));
@@ -390,7 +406,8 @@ window.onmousemove = (e) => {
   )
     return;
   device(false);
-  const k = (prefs.mouse * 0.0021) / (self().ads ? gun(self()).zoom : 1);
+  const k =
+    prefs.mouse * 0.0021 * (self().ads ? prefs.adsScale / gun(self()).zoom : 1);
   yaw += e.movementX * k;
   pitch = clamp(pitch - e.movementY * k * (prefs.invert ? -1 : 1), -1.48, 1.48);
 };
@@ -428,6 +445,7 @@ function menuPad(i) {
     if (k) pressed.add(k);
     return;
   }
+  if (i === 8 && mode === "lobby") ui.mapMenu();
   if ([12, 14, 4].includes(i)) ui.select(ui.selected - 1);
   if ([13, 15, 5].includes(i)) ui.select(ui.selected + 1);
   if (i === 0) deploy();
@@ -486,10 +504,19 @@ function inputs(dt) {
       prefs.assist,
       !!(u || v || cmd.x || cmd.z),
     );
-    const spd = dt * prefs.stick * a.slow * (p.ads ? 2.7 / gun(p).zoom : 4.4);
-    yaw = a.yaw + u * Math.abs(u) ** 0.45 * spd;
+    const spd =
+      dt *
+      prefs.stick *
+      a.slow *
+      (p.ads ? (2.7 * prefs.adsScale) / gun(p).zoom : 4.4);
+    yaw = a.yaw + u * Math.abs(u) ** prefs.response * spd;
     pitch = clamp(
-      a.pitch - v * Math.abs(v) ** 0.45 * spd * 0.78 * (prefs.invert ? -1 : 1),
+      a.pitch -
+        v *
+          Math.abs(v) ** prefs.response *
+          spd *
+          0.78 *
+          (prefs.invert ? -1 : 1),
       -1.48,
       1.48,
     );

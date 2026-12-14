@@ -51,6 +51,9 @@ export const defaults = () => ({
   mouse: 1,
   stick: 1,
   assist: 0.7,
+  adsScale: 1,
+  deadzone: 0.15,
+  response: 0.45,
   volume: 0.55,
   fov: 84,
   invert: false,
@@ -76,7 +79,7 @@ export function bind(name, slot, value) {
 }
 export function axes(x = 0, y = 0) {
   const n = Math.hypot(x, y);
-  if (n < 0.15) return [0, 0];
-  const a = Math.min(1, (n - 0.15) / 0.85) / n;
+  if (n <= prefs.deadzone) return [0, 0];
+  const a = Math.min(1, (n - prefs.deadzone) / (1 - prefs.deadzone)) / n;
   return [x * a, y * a];
 }

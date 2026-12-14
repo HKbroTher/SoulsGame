@@ -1,8 +1,10 @@
+import { maps } from "./maps.js";
+import { district } from "./districts.js";
 import { reflections } from "./finish.js";
 import * as T from "../lib/three.module.js";
 import { arena } from "./arena.js";
 import { runner, emitter, texture, group, glow, mesh } from "./models.js";
-import { eye, vector, gun, clamp, angle, sight, boxes } from "./game.js";
+import { eye, vector, gun, clamp, angle, sight } from "./game.js";
 import { prefs } from "./input.js";
 const { sin, cos, max, min, hypot, PI, random } = Math;
 export function createView(canvas) {
@@ -15,7 +17,41 @@ export function createView(canvas) {
   renderer.autoClear = false;
   const scene = new T.Scene(),
     camera = new T.PerspectiveCamera(84, 1, 0.045, 185);
-  arena(scene, renderer);
+  let active = -1,
+    level,
+    animate,
+    landing = 0,
+    lastVy = 0,
+    grounded = true;
+  function loadMap(id) {
+    if (id === active) return;
+    if (level) {
+      scene.remove(level);
+      level.traverse((o) => {
+        o.geometry?.dispose();
+        o.shadow?.dispose();
+        // Shared finishes and the scan atlas live for the duration of the client.
+        if (o.material && !o.material.vertexColors) {
+          if (o.material.map?.isCanvasTexture) o.material.map.dispose();
+          o.material.dispose();
+        }
+      });
+    }
+    level = new T.Scene();
+    animate =
+      id === 0 ? arena(level, renderer) : district(level, renderer, maps[id]);
+    scene.background = level.background;
+    scene.fog = level.fog;
+    scene.add(level);
+    key.color.setHex([0xfff6e9, 0xffd4a1, 0xbcd6ff, 0xffdef6][id]);
+    rim.color.setHex([0xb6d8ff, 0xffb05e, 0x6ce7ff, 0xff73da][id]);
+    active = id;
+    landing = lastVy = 0;
+    grounded = true;
+    alt = null;
+    ads = roll = kick = running = swayYaw = 0;
+    for (const effect of [...tracers, ...bits]) effect.visible = false;
+  }
   const hand = new T.Scene(),
     near = new T.PerspectiveCamera(61, 1, 0.014, 4);
   scene.environment = hand.environment = reflections();
@@ -136,6 +172,8 @@ export function createView(canvas) {
     return [((1 + pos.x) * innerWidth) / 2, ((1 - pos.y) * innerHeight) / 2];
   }
   function draw(w, p, dt, t) {
+    loadMap(w.map);
+    animate?.(dt);
     const damp = (a, b, s) => T.MathUtils.damp(a, b, s, dt);
     for (const q of w.players) {
       if (!bodies[q.id] || bodies[q.id].enemy !== (q.team !== p.team)) {
@@ -170,7 +208,7 @@ export function createView(canvas) {
       root.position.lerp(pos, 1 - Math.exp(-dt * 46));
       root.rotation.y = -q.yaw;
       let floor = 0;
-      for (const b of boxes)
+      for (const b of maps[w.map].boxes)
         if (
           b.top <= q.y + 0.05 &&
           q.x > b.l &&
@@ -222,15 +260,30 @@ export function createView(canvas) {
     ads = damp(ads, p.ads ? 1 : 0, 18);
     if (alt == null || Math.abs(alt - eye(p)) > 2) alt = eye(p);
     alt = damp(alt, p.alive ? eye(p) : p.y + 0.42, 23);
+    if (p.ground && !grounded && lastVy < -5)
+      landing = Math.min(0.125, -lastVy * 0.009);
+    grounded = p.ground;
+    lastVy = p.vy;
+    landing = damp(landing, 0, 13);
     const walk = p.ground ? min(1, speed / 8) * (1 - ads) : 0;
-    roll = damp(roll, p.slide > 0 ? -0.075 : p.dash > 0 ? 0.04 : 0, 12);
+    const lateral = clamp((cos(p.yaw) * p.vx + sin(p.yaw) * p.vz) / 9, -1, 1);
+    roll = damp(
+      roll,
+      (p.slide > 0 ? -0.061 : p.dash > 0 ? 0.04 : -lateral * 0.018) * (1 - ads),
+      12,
+    );
     camera.fov = damp(
       camera.fov,
-      prefs.fov / (1 + ads * (g.zoom - 1)) + (p.dash > 0 ? 14 : p.run ? 5 : 0),
+      prefs.fov / (1 + ads * (g.zoom - 1)) +
+        (p.dash > 0 ? 12 : ads < 0.15 ? clamp((speed - 6.4) * 1.3, 0, 8) : 0),
       14,
     );
     camera.updateProjectionMatrix();
-    camera.position.set(p.x, alt + sin(phase * 2) * 0.023 * walk, p.z);
+    camera.position.set(
+      p.x,
+      alt - landing * (1 - ads * 0.75) + sin(phase * 2) * 0.019 * walk,
+      p.z,
+    );
     camera.rotation.set(p.pitch + kick * 0.009, -p.yaw, roll, "YXZ");
     renderer.clear();
     renderer.render(scene, camera);

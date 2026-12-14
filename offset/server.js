@@ -68,7 +68,11 @@ sockets.on("connection", (ws, req) => {
       code = cmd.room;
       if (!rooms.has(code)) {
         if (rooms.size >= 24) return ws.close(4001);
-        rooms.set(code, { state: world(), users: new Map(), inputs: [] });
+        rooms.set(code, {
+          state: world(cmd.map),
+          users: new Map(),
+          inputs: [],
+        });
       }
       const r = rooms.get(code);
       const p = r.state.players.find((q) => q.bot);

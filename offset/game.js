@@ -1,3 +1,4 @@
+import { maps, mapID } from "./maps.js";
 // Coordinates in metres. Positive yaw turns right from the negative Z axis.
 const { hypot, cos, sin, abs, min, max, random, PI } = Math;
 export const clamp = (n, a, b) => max(a, min(n, b)),
@@ -47,56 +48,7 @@ export const kits = [
 ];
 export const limit = 40,
   duration = 480;
-export const boxes = [],
-  pads = [];
-function block(x, z, w, d, h, kind, base = 0) {
-  boxes.push({
-    x,
-    z,
-    w,
-    d,
-    h,
-    kind,
-    base,
-    l: x - w / 2,
-    r: x + w / 2,
-    n: z - d / 2,
-    f: z + d / 2,
-    top: base + h,
-  });
-}
-for (const s of [-1, 1]) {
-  block(0, s * 32.5, 52, 1, 12, "end");
-  block(s * 25.5, 0, 1, 64, 14, "side");
-  block(0, s * 23, 10, 2, 4, "base");
-  block(s * 11, s * 24, 4, 4, 2.25, "box");
-  block(-s * 15, s * 21, 7, 2, 3.8, "white");
-  block(s * 5, s * 14, 3.5, 5, 2.35, "box");
-  block(-s * 6, s * 10, 6, 3, 4.4, "white");
-  block(0, s * 6, 4, 1.3, 1.16, "low");
-  block(s * 20, s * 12, 2, 6, 5, "white");
-  block(-s * 21, s * 10, 4, 3, 1.22, "low");
-  block(s * 21, 0, 5, 5, 5.6, "base");
-  block(s * 14, 0, 6, 16, 3.4, "deck");
-  block(s * 10, 0, 3, 5, 3.4, "deck");
-  block(s * 15, s * 2, 3, 4, 2.3, "box", 3.4);
-  block(s * 11.85, -s * 5, 1.4, 4, 1.05, "low", 3.4);
-  block(s * 6, 0, 2.6, 2.6, 3.45, "pillar");
-  block(s * 3, 1.7 * s, 3.6, 0.55, 1, "low", 3.4);
-  for (const t of [-1, 1]) {
-    for (let i = 0; i < 12; i++)
-      block(
-        s * 14,
-        t * (15.2 - (i + 0.5) * 0.6),
-        4,
-        0.6,
-        (3.4 * (i + 1)) / 12,
-        "stair",
-      );
-    pads.push([s * 19.7, t * 5.9]);
-  }
-}
-block(0, 0, 18, 4.8, 0.42, "bridge", 2.98);
+export const { boxes, pads } = maps[0];
 export const eye = (p) => p.y + (p.low ? 1 : 1.62);
 export const vector = (yaw, pitch) => [
   sin(yaw) * cos(pitch),
@@ -114,12 +66,12 @@ function cast(x, y, z, u, v, w, l, r, b, t, n, f) {
   const start = max(0, min(a, c), min(d, e), min(g, h));
   return start <= min(max(a, c), max(d, e), max(g, h)) ? start : Infinity;
 }
-export function wall(x, y, z, dx, dy, dz) {
+export function wall(x, y, z, dx, dy, dz, map = 0) {
   let dist = dy < 0 ? -y / dy : 100;
   const u = 1 / (dx || 1e-8),
     v = 1 / (dy || 1e-8),
     w = 1 / (dz || 1e-8);
-  for (const b of boxes)
+  for (const b of maps[map].boxes)
     dist = min(dist, cast(x, y, z, u, v, w, b.l, b.r, b.base, b.top, b.n, b.f));
   return dist;
 }
@@ -128,7 +80,7 @@ export function sight(p, q) {
     z = q.z - p.z,
     y = eye(q) - 0.13 - eye(p),
     d = hypot(x, y, z) || 0.001;
-  return wall(p.x, eye(p), p.z, x / d, y / d, z / d) >= d - 0.05;
+  return wall(p.x, eye(p), p.z, x / d, y / d, z / d, p.map) >= d - 0.05;
 }
 export function assist(p, players, yaw, pitch, dt, amount, moving) {
   let best = 0.105,
@@ -147,7 +99,9 @@ export function assist(p, players, yaw, pitch, dt, amount, moving) {
     }
   }
   const weight = amount * (1 - best / 0.105);
-  const pull = moving ? min(0.22, dt * weight * (p.ads ? 7 : 3)) : 0;
+  const pull = moving
+    ? 1 - Math.exp(-min(dt, 0.04) * weight * (p.ads ? 7 : 3))
+    : 0;
   return {
     yaw: yaw + (adjust?.[0] || 0) * pull,
     pitch: pitch + (adjust?.[1] || 0) * pull,
@@ -164,7 +118,7 @@ function moveAxis(p, axis, d, jump) {
   if (!d) return;
   const start = p[axis];
   p[axis] += d;
-  for (const b of boxes) {
+  for (const b of maps[p.map].boxes) {
     if (
       b.top <= p.y + 0.001 ||
       b.base >= p.y + (p.low ? 1.3 : 1.95) ||
@@ -180,6 +134,7 @@ function moveAxis(p, axis, d, jump) {
       p.ground = true;
     } else {
       p[axis] = start;
+      if (p.vy <= 0) p[axis === "x" ? "vx" : "vz"] = 0;
       break;
     }
   }
@@ -190,7 +145,7 @@ function vertical(p, dt) {
   p.y += p.vy * dt;
   p.ground = false;
   let floor = 0;
-  for (const b of boxes) {
+  for (const b of maps[p.map].boxes) {
     if (!overlap(p.x, p.z, b)) continue;
     if (b.top <= before + 0.001) floor = max(floor, b.top);
     if (b.base >= before + 1.95 - 0.001 && p.y + 1.95 > b.base) {
@@ -215,11 +170,19 @@ export function travel(p, i, dt, events) {
   p.ads = !!i.ads && p.reload <= 0 && p.swap <= 0;
   p.run = !!i.run && z > 0.15 && !p.ads && !i.fire && len > 0.35 && !i.duck;
   const speed = p.ads ? 3.8 : i.duck ? 3 : p.run ? 9.55 : 6.35;
-  if (i.duck && !p.low && p.ground && hypot(p.vx, p.vz) > 7 && p.slideCd <= 0) {
+  if (
+    i.duck &&
+    (!p.low || p.justLanded) &&
+    p.ground &&
+    hypot(p.vx, p.vz) > 7 &&
+    p.slideCd <= 0 &&
+    !p.dash
+  ) {
     p.slide = 0.72;
     p.slideCd = 1.18;
-    p.vx *= 1.46;
-    p.vz *= 1.46;
+    const boost = min(1.4, 14 / hypot(p.vx, p.vz));
+    p.vx *= boost;
+    p.vz *= boost;
   }
   if (!i.duck) p.slide = 0;
   p.low = !!i.duck;
@@ -242,18 +205,31 @@ export function travel(p, i, dt, events) {
     } else p.shield = min(75, p.shield + 55);
     events.push({ type: "skill", id: p.id });
   }
-  if (p.dash <= 0) {
-    const k = 1 - Math.exp(-dt * (p.slide > 0 ? 1.3 : p.ground ? 16 : 2.25));
+  // In flight only accelerate along the requested direction. Releasing
+  // the stick no longer brakes a slide-jump to walking speed in midair.
+  if (!p.dash && !p.ground) {
+    const along = p.vx * u + p.vz * v;
+    const gain = clamp(speed - along, 0, dt * (along < 0 ? 24 : 13));
+    const drag = Math.exp(-dt * 0.26);
+    p.vx = (p.vx + u * gain) * drag;
+    p.vz = (p.vz + v * gain) * drag;
+    const cap = min(1, 14.5 / (hypot(p.vx, p.vz) || 1));
+    p.vx *= cap;
+    p.vz *= cap;
+  } else if (p.dash <= 0) {
+    const k = 1 - Math.exp(-dt * (p.slide > 0 ? 1.12 : len > 0.01 ? 19 : 24));
     p.vx += (u * speed - p.vx) * k;
     p.vz += (v * speed - p.vz) * k;
   }
+  const airborne = !p.ground;
   moveAxis(p, "x", p.vx * dt, i.jump || p.jump > 0 || p.vy > 0);
   moveAxis(p, "z", p.vz * dt, i.jump || p.jump > 0 || p.vy > 0);
   vertical(p, dt);
+  p.justLanded = airborne && p.ground;
   if (
     p.ground &&
     p.pad <= 0 &&
-    pads.some(([x, z]) => hypot(x - p.x, z - p.z) < 1.42)
+    maps[p.map].pads.some(([x, z]) => hypot(x - p.x, z - p.z) < 1.42)
   ) {
     p.vy = 16;
     p.ground = false;
@@ -264,26 +240,30 @@ export function travel(p, i, dt, events) {
   }
 }
 // Navigation field on the lower level. Bots can take stairs or launch pads.
-const nodes = [],
-  routes = new Map();
-for (let x = -24; x <= 24; x += 2)
-  for (let z = -30; z <= 30; z += 2) {
-    if (
-      !boxes.some(
-        (b) =>
-          !b.base &&
-          x > b.l - 0.5 &&
-          x < b.r + 0.5 &&
-          z > b.n - 0.5 &&
-          z < b.f + 0.5,
+const navigation = maps.map(({ boxes }) => {
+  const nodes = [],
+    routes = new Map();
+  for (let x = -24; x <= 24; x += 2)
+    for (let z = -30; z <= 30; z += 2) {
+      if (
+        !boxes.some(
+          (b) =>
+            !b.base &&
+            x > b.l - 0.5 &&
+            x < b.r + 0.5 &&
+            z > b.n - 0.5 &&
+            z < b.f + 0.5,
+        )
       )
-    )
-      nodes.push({ x, z, links: [], id: nodes.length });
-  }
-for (const a of nodes)
-  for (const b of nodes)
-    if (abs(a.x - b.x) + abs(a.z - b.z) === 2) a.links.push(b);
-function closest(p) {
+        nodes.push({ x, z, links: [], id: nodes.length });
+    }
+  for (const a of nodes)
+    for (const b of nodes)
+      if (abs(a.x - b.x) + abs(a.z - b.z) === 2) a.links.push(b);
+  return { nodes, routes };
+});
+function closest(p, map = p.map) {
+  const { nodes } = navigation[map];
   let best = Infinity,
     node;
   for (const a of nodes) {
@@ -296,7 +276,8 @@ function closest(p) {
   return node;
 }
 function path(p, goal) {
-  const end = closest(goal);
+  const { routes } = navigation[p.map];
+  const end = closest(goal, p.map);
   if (!routes.has(end)) {
     const next = [],
       queue = [end];
@@ -313,8 +294,9 @@ function path(p, goal) {
   return routes.get(end)[from.id] || end;
 }
 const names = ["NOVA", "RIFT", "KOI", "AXIS", "HEX", "YUKI", "ION", "ECHO"];
-export function world() {
+export function world(id = 0) {
   const w = {
+    map: mapID(id),
     clock: duration,
     score: [0, 0],
     players: [],
@@ -358,6 +340,7 @@ export function spawn(w, p, kit) {
     }
   }
   Object.assign(p, {
+    map: w.map,
     kit,
     x,
     z: sign * 28,
@@ -368,6 +351,7 @@ export function spawn(w, p, kit) {
     shield: 75,
     alive: true,
     ground: true,
+    justLanded: false,
     safe: 1.6,
     ammo: [guns[kit].size, 14],
     slot: 0,
@@ -421,7 +405,8 @@ function brain(w, p, dt) {
     if (chosen !== p.target) p.burst = 0.32 + 0.38 * random();
     p.target = chosen;
     if (enemy) {
-      const lane = [-21, 0, 21, 0][p.id >> 1];
+      const layout = maps[p.map],
+        lane = layout.lanes[p.id >> 1];
       const patrol =
         abs(p.z) > 17 && abs(p.z - enemy.z) > 20 ? { x: lane, z: 0 } : enemy;
       const node = path(p, patrol);
@@ -433,14 +418,17 @@ function brain(w, p, dt) {
       }
       if (p.ascend) {
         const home = p.team ? -1 : 1;
-        const goal = { x: p.side * 14, z: home * 17 };
+        const goal = {
+          x: (p.map === 3 ? home : p.side) * layout.climb,
+          z: home * layout.approach,
+        };
         const corner = path(p, goal);
-        if (p.z * home > 16 && abs(p.x - goal.x) > 1.35) {
+        if (p.z * home > layout.approach - 1 && abs(p.x - goal.x) > 1.35) {
           p.tx = corner.x;
           p.tz = corner.z;
-        } else if (abs(p.x - goal.x) < 2.1 && p.z * home > 6) {
+        } else if (abs(p.x - goal.x) < 2.1 && p.z * home > layout.crest) {
           p.tx = goal.x;
-          p.tz = home * 4;
+          p.tz = home * (layout.crest - 2);
         } else p.ascend = false;
       }
     } else {
@@ -484,7 +472,7 @@ function fire(w, p) {
     p.yaw + (random() - 0.5) * spread,
     p.pitch + (random() - 0.5) * spread,
   );
-  let distance = wall(p.x, eye(p), p.z, dx, dy, dz),
+  let distance = wall(p.x, eye(p), p.z, dx, dy, dz, p.map),
     hit;
   for (const q of w.players)
     if (q.team !== p.team && q.alive && q.safe <= 0) {
@@ -584,7 +572,7 @@ export function step(w, inputs, dt) {
     if (cmd.ping && !p.ping) {
       p.ping = 0.9;
       const [dx, dy, dz] = vector(p.yaw, p.pitch);
-      const length = min(45, wall(p.x, eye(p), p.z, dx, dy, dz));
+      const length = min(45, wall(p.x, eye(p), p.z, dx, dy, dz, p.map));
       w.marks = w.marks.filter((mark) => mark.id !== p.id);
       w.marks.push({
         x: p.x + dx * length,

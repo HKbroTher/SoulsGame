@@ -687,3 +687,78 @@ th:first-child {
     margin-top: 2cqh;
   }
 }
+#mapChoice {
+  display: flex;
+  align-items: center;
+  gap: 0.52em;
+  border-bottom: 1px solid;
+}
+#mapChoice:not(:disabled):after {
+  content: "";
+  height: 0.42em;
+  width: 0.42em;
+  border-right: 2px solid;
+  border-bottom: 2px solid;
+  transform: rotate(45deg) translateY(-0.12em);
+}
+#mapChoice:not(:disabled):hover {
+  color: #474e17;
+}
+#mapChoice:disabled {
+  opacity: 1;
+  cursor: default;
+  border: 0;
+}
+.mapGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.mapGrid button {
+  padding: 0 0 0.9em;
+  text-align: left;
+  position: relative;
+  overflow: hidden;
+}
+.mapGrid button[aria-pressed="true"] {
+  border-color: var(--acid);
+  color: var(--acid);
+}
+.mapGrid img {
+  width: 100%;
+  aspect-ratio: 2.45;
+  object-fit: cover;
+  display: block;
+  margin-bottom: 9px;
+}
+.mapGrid small {
+  background: var(--ink);
+  color: var(--acid);
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  padding: 5px;
+}
+.mapGrid b,
+.mapGrid span {
+  display: block;
+  margin-inline: 13px;
+}
+.mapGrid b {
+  font-size: 1.28em;
+}
+.mapGrid span {
+  font-size: 0.86em;
+  color: #ccc;
+  font-weight: 400;
+}
+@media (max-height: 670px) {
+  .mapGrid img {
+    max-height: 74px;
+  }
+}
+@media (max-width: 540px) {
+  .mapGrid {
+    grid-template-columns: 1fr;
+  }
+}

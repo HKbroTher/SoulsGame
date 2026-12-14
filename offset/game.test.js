@@ -152,3 +152,55 @@ test("team marks have an expiry, a cooldown and stop at walls", () => {
   frames(w, 302);
   assert.equal(w.marks.length, 0);
 });
+
+test("air momentum survives neutral input and holding crouch buffers a landing slide", () => {
+  const { w, a } = setup();
+  Object.assign(a, { x: 23, z: 20 });
+  frames(w, 20, { z: 1, run: true });
+  frames(w, 1, { z: 1, duck: true });
+  frames(w, 1, { jump: true, z: 1 });
+  const initial = -a.vz;
+  frames(w, 18);
+  assert.ok(-a.vz > initial * 0.9);
+  frames(w, 62, { duck: true });
+  assert.ok(a.ground && a.low);
+});
+test("landing slide engages directly from an airborne sprint", () => {
+  const { w, a } = setup();
+  Object.assign(a, { x: 23, z: 20, y: 0.1, ground: false, vy: -8, vz: -9 });
+  frames(w, 2, { duck: true });
+  assert.ok(a.slide > 0 && a.vz < -10);
+});
+for (const [id, x, z, h] of [
+  [1, 0, 19.6, 3.6],
+  [2, 17, 17.5, 3.3],
+  [3, 5, 13, 2.6],
+]) {
+  test(
+    "map " + id + " has a climbable upper route and a complete bot match",
+    () => {
+      const w = world(id),
+        p = w.players[0];
+      Object.assign(p, { bot: false, x, z, yaw: 0 });
+      frames(w, 66, { run: true, z: 1 });
+      assert.ok(p.y >= h - 0.01);
+      p.bot = true;
+      let elapsed = 0;
+      while (!w.over && elapsed++ < 28810) {
+        step(w, [], dt);
+        w.events.length = 0;
+        if (elapsed % 120 === 0)
+          for (const q of w.players) {
+            assert.ok(
+              q.map === id &&
+                Math.abs(q.x) < 25 &&
+                Math.abs(q.z) < 32 &&
+                q.y >= 0 &&
+                q.y < 15,
+            );
+          }
+      }
+      assert.equal(Math.max(...w.score), limit);
+    },
+  );
+}

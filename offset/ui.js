@@ -1,3 +1,4 @@
+import { maps, mapID } from "./maps.js";
 import { kits, guns } from "./game.js";
 import { prefs, padNames, keyName, save, bind, defaults } from "./input.js";
 export const $ = (s) => document.querySelector(s),
@@ -74,8 +75,8 @@ export function hints(pad) {
   padMode = pad;
   $("#hints").innerHTML = (
     pad
-      ? ["↑ ↓", "切换配装", "A / ×", "部署", "MENU", "设置"]
-      : ["1 2 3", "切换配装", "ENTER", "确认部署", "ESC", "设置"]
+      ? ["View", "地图", "↑ ↓", "切换配装", "A / ×", "部署", "MENU", "设置"]
+      : ["M", "地图", "1 2 3", "切换配装", "ENTER", "确认部署", "ESC", "设置"]
   )
     .map((s, i) => (i % 2 ? "<span>" + s + "</span>" : "<kbd>" + s + "</kbd>"))
     .join("");
@@ -165,6 +166,9 @@ export function settings(back = close) {
   const rows = [
     ["mouse", "鼠标灵敏度", 0.1, 3, 0.05],
     ["stick", "摇杆灵敏度", 0.2, 3, 0.05],
+    ["adsScale", "开镜灵敏度倍率", 0.25, 1.8, 0.05],
+    ["deadzone", "摇杆死区", 0.03, 0.3, 0.01],
+    ["response", "摇杆曲线强度", 0, 1, 0.05],
     ["assist", "手柄辅助瞄准", 0, 1, 0.05],
     ["fov", "视野角度", 65, 105, 1],
     ["volume", "音量", 0, 1, 0.05],
@@ -275,6 +279,8 @@ export function record() {
               (r) =>
                 "<tr><td>" +
                 new Date(+r.time).toLocaleDateString() +
+                " · " +
+                maps[mapID(r.map)].name +
                 "</td><td>" +
                 Number(r.a) +
                 " / " +
@@ -311,3 +317,48 @@ select(selected);
 hints(false);
 audioIcon();
 $("#network").textContent = "本地对战";
+
+export let mapChoice = mapID(Number(localStorage.offsetMap));
+export function showMap(id) {
+  $("#mapChoice").textContent = maps[id].name;
+}
+export function mapMenu() {
+  modal(
+    "maps",
+    "选择地图 <small>/ SELECT ARENA</small>",
+    '<div class="mapGrid">' +
+      maps
+        .map(
+          ({ id, name, code, note }) =>
+            '<button data-map="' +
+            id +
+            '" aria-pressed="' +
+            (mapChoice === id) +
+            '"><img src="offset/map' +
+            id +
+            '.jpg" alt=""><small>0' +
+            (id + 1) +
+            " / " +
+            code +
+            "</small><b>" +
+            name +
+            "</b><span>" +
+            note +
+            "</span></button>",
+        )
+        .join("") +
+      "</div><p>联机时由首位进入房间的玩家选择地图，后加入的玩家自动跟随。</p>",
+  );
+  for (const b of panel.querySelectorAll("[data-map]")) {
+    b.onclick = () => {
+      mapChoice = Number(b.dataset.map);
+      localStorage.offsetMap = mapChoice;
+      showMap(mapChoice);
+      close();
+      $("#start").focus({ preventScroll: true });
+    };
+    if (+b.dataset.map === mapChoice) b.focus();
+  }
+}
+$("#mapChoice").onclick = mapMenu;
+showMap(mapChoice);

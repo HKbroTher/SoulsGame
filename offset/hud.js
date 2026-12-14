@@ -1,4 +1,5 @@
-import { gun, eye, limit, kits, boxes, sight, angle, clamp } from "./game.js";
+import { maps } from "./maps.js";
+import { gun, eye, limit, kits, sight, angle, clamp } from "./game.js";
 import { prefs, keyName, padNames } from "./input.js";
 import { padMode } from "./ui.js";
 const { PI, sin, cos, round, hypot, max, min } = Math;
@@ -189,8 +190,14 @@ export function hud(canvas) {
     ctx.save();
     ctx.translate(99, 106);
     ctx.scale(2.32, 2.32);
-    for (const b of boxes)
-      rect(b.l, b.n, b.w, b.d, b.kind === "bridge" ? "#888d88" : "#4b5356");
+    for (const b of maps[w.map].boxes)
+      rect(
+        b.l,
+        b.n,
+        b.w,
+        b.d,
+        b.kind === "bridge" || b.kind === "span" ? "#888d88" : "#4b5356",
+      );
     for (const mark of w.marks)
       if (mark.team === p.team) {
         ctx.beginPath();
@@ -215,6 +222,8 @@ export function hud(canvas) {
         ctx.restore();
       }
     ctx.restore();
+    rect(28, 187, 142, 23, ink);
+    text(maps[w.map].name + " / 0" + (w.map + 1), 99, 203, 12, white, "center");
     const key = (k) =>
       padMode ? padNames[prefs.keys[k][2]] : keyName(prefs.keys[k][1]);
     const g = gun(p),
@@ -315,7 +324,13 @@ export function hud(canvas) {
     }
     if (score) {
       rect(x - 336, y - 215, 672, 430, ink);
-      text("折光站     /     团队死斗", x - 300, y - 169, 22, lime);
+      text(
+        maps[w.map].name + "     /     团队死斗",
+        x - 300,
+        y - 169,
+        22,
+        lime,
+      );
       const list = ranking(w, p);
       ["选手", "击败", "阵亡", "助攻", "伤害"].forEach((n, i) =>
         text(

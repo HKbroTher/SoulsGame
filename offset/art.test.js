@@ -1,3 +1,5 @@
+import { maps } from "./maps.js";
+import { district } from "./districts.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import * as T from "../lib/three.module.js";
@@ -55,4 +57,10 @@ test("sculpted shells and merged panels have finite UVs, complete triangles and 
   const scene = new T.Scene();
   arena(scene, { shadowMap: {} });
   assert.ok(inspect(scene).parts <= 24);
+  for (const data of maps.slice(1)) {
+    const level = new T.Scene();
+    const animate = district(level, { shadowMap: {} }, data);
+    animate(1 / 60);
+    assert.ok(inspect(level).parts <= 24, data.name);
+  }
 });
