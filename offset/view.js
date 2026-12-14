@@ -1,3 +1,4 @@
+import { reflections } from "./finish.js";
 import * as T from "../lib/three.module.js";
 import { arena } from "./arena.js";
 import { runner, emitter, texture, group, glow, mesh } from "./models.js";
@@ -17,9 +18,15 @@ export function createView(canvas) {
   arena(scene, renderer);
   const hand = new T.Scene(),
     near = new T.PerspectiveCamera(61, 1, 0.014, 4);
-  const key = new T.DirectionalLight(0xfff6e9, 2.38);
+  scene.environment = hand.environment = reflections();
+  scene.environmentIntensity = 0.45;
+  hand.environmentIntensity = 0.63;
+  const rim = new T.DirectionalLight(0xb6d8ff, 2.35);
+  rim.position.set(4, 1, -4);
+  hand.add(rim);
+  const key = new T.DirectionalLight(0xfff6e9, 1.86);
   key.position.set(-3, 6, 2);
-  hand.add(key, new T.HemisphereLight(0xeaf5ff, 0xaeb3bf, 1.85));
+  hand.add(key, new T.HemisphereLight(0xeaf5ff, 0xaeb3bf, 0.52));
   const rigs = [0, 1, 2, 3].map((n) => emitter(hand, n));
   const flash = mesh(hand, new T.OctahedronGeometry(0.08), glow(0xffe34e));
   function resize() {
@@ -30,7 +37,23 @@ export function createView(canvas) {
   }
   resize();
   addEventListener("resize", resize);
-  const bodies = [];
+  const bodies = [],
+    templates = new Map();
+  // One buffer set per team. Clone only the independent transforms.
+  function cloneRunner(template) {
+    const root = template.root.clone();
+    scene.add(root);
+    const part = (name) => root.getObjectByName(name);
+    return {
+      root,
+      body: part("torso"),
+      arms: part("arms"),
+      legs: [0, 1].map((i) => ({
+        leg: part("hip" + i),
+        knee: part("knee" + i),
+      })),
+    };
+  }
   const blob = texture(96, 96, (c) => {
     const g = c.createRadialGradient(48, 48, 1, 48, 48, 47);
     g.addColorStop(0, "#000a");
@@ -117,17 +140,22 @@ export function createView(canvas) {
     for (const q of w.players) {
       if (!bodies[q.id] || bodies[q.id].enemy !== (q.team !== p.team)) {
         const old = bodies[q.id];
-        if (old) scene.remove(old.root, old.shadow);
-        const model = runner(scene, q.team !== p.team);
-        const shadow = mesh(
-          scene,
-          new T.PlaneGeometry(1.74, 1.45),
-          new T.MeshBasicMaterial({
-            map: blob,
-            transparent: true,
-            depthWrite: false,
-          }),
-        );
+        if (old) scene.remove(old.root);
+        const enemy = q.team !== p.team;
+        if (!templates.has(enemy))
+          templates.set(enemy, runner(new T.Group(), enemy));
+        const model = cloneRunner(templates.get(enemy));
+        const shadow =
+          old?.shadow ??
+          mesh(
+            scene,
+            new T.PlaneGeometry(1.74, 1.45),
+            new T.MeshBasicMaterial({
+              map: blob,
+              transparent: true,
+              depthWrite: false,
+            }),
+          );
         shadow.rotation.x = -PI / 2;
         shadow.castShadow = false;
         bodies[q.id] = { ...model, enemy: q.team !== p.team, shadow, phase: 0 };

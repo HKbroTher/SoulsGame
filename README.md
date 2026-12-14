@@ -21,6 +21,12 @@ npm start
 
 ![第一人称实机画面](offset/shots/arena.jpg)
 
+![角色和装备细节](offset/shots/runner.jpg)
+
+[查看上一版同机位画面](offset/shots/previous.jpg) · [中央连桥实机画面](offset/shots/bridge.jpg)
+
+以上战斗场地图片用游戏本身的 WebGL 渲染器固定镜头和角色位置拍摄。近景图隐藏了 HUD。角色由可变截面曲面、贴合曲面的嵌片和分层装甲组成，同队角色共享网格并独立驱动姿势。场景和装备使用独立的金属、陶瓷、织物和混凝土材质。环境反射由程序生成，采用预过滤的高动态范围环境光照。
+
 ## 一起玩
 
 - 本地对战由七名电脑选手补齐。暂停和死亡后的配装选择会冻结模拟。
@@ -58,7 +64,8 @@ npm start
 
 ## 测试与资源
 
-- `npm test` 运行移动、遮挡、手柄辅助、绑定交换、配装、得分、整场模拟和多客户端 WebSocket 测试。
+- `npm test` 检查曲面网格、纹理坐标、材质批次，并运行移动、遮挡、手柄辅助、绑定交换、配装、得分、整场模拟和多客户端 WebSocket 测试。
 - `npm run browser` 启动临时服务器和本机 Chromium，验证改键、模拟手柄、死亡换装、结算、输入设备切换、联机暂停与离开。默认浏览器路径为 `/usr/bin/chromium`，可通过环境变量 `CHROME_BIN` 指定。测试会在页面中设置死亡及时间到期条件以缩短等待。
 - 地图、角色、第一人称装备、标识、粒子与合成音效由项目代码生成。大厅角色图为本项目生成的原创图像。未使用参考游戏的模型、贴图或音频。
-- Three.js 和 BufferGeometryUtils 见 [MIT 许可](lib/LICENSE)。Anton 字体来自 [Google Fonts](https://github.com/google/fonts/tree/main/ofl/anton)，见 [OFL](offset/OFL.txt)。联机服务使用 ws，开发测试使用 Playwright Core。旧项目素材来源见 [CREDITS.md](CREDITS.md)。
+- 实机所用扫描贴图来自 [Poly Haven](https://polyhaven.com/license)，采用 CC0 许可。[Metal Plate 02](https://polyhaven.com/a/metal_plate_02)、[Denim Fabric 04](https://polyhaven.com/a/denim_fabric_04)、[Painted Concrete 02](https://polyhaven.com/a/painted_concrete_02) 提供法线和粗糙度，[Smooth Concrete Floor](https://polyhaven.com/a/smooth_concrete_floor) 同时提供地面颜色。颜色和反射强度在渲染中调整。
+- Three.js、BufferGeometryUtils 和 [RoundedBoxGeometry](https://github.com/mrdoob/three.js/blob/r170/examples/jsm/geometries/RoundedBoxGeometry.js) 见 [MIT 许可](lib/LICENSE)。Anton 字体来自 [Google Fonts](https://github.com/google/fonts/tree/main/ofl/anton)，见 [OFL](offset/OFL.txt)。联机服务使用 ws，开发测试使用 Playwright Core。旧项目素材来源见 [CREDITS.md](CREDITS.md)。

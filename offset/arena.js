@@ -1,3 +1,4 @@
+import { paving } from "./finish.js";
 import * as T from "../lib/three.module.js";
 import {
   group,
@@ -40,7 +41,7 @@ function sign(text, bg, fg, number) {
 export function arena(scene, renderer) {
   scene.background = new T.Color(0xc6e4ed);
   scene.fog = new T.FogExp2(0xdce9e8, 0.014);
-  const sun = new T.DirectionalLight(0xfff4de, 2.45);
+  const sun = new T.DirectionalLight(0xfff1dc, 2.1);
   sun.position.set(-24, 44, 18);
   sun.castShadow = true;
   Object.assign(sun.shadow.camera, {
@@ -54,7 +55,7 @@ export function arena(scene, renderer) {
   sun.shadow.mapSize.set(2048, 2048);
   sun.shadow.normalBias = 0.023;
   sun.shadow.bias = -0.00015;
-  scene.add(sun, new T.HemisphereLight(0xe5f4ff, 0xe8e3db, 1.83));
+  scene.add(sun, new T.HemisphereLight(0xc2deff, 0xd7c5b0, 0.68));
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = T.PCFShadowMap;
   renderer.shadowMap.autoUpdate = false;
@@ -99,8 +100,6 @@ export function arena(scene, renderer) {
   );
   sky.castShadow = false;
   const floor = texture(1024, 1024, (c, w, h) => {
-    c.fillStyle = "#a6acae";
-    c.fillRect(0, 0, w, h);
     for (let i = 0; i < 25000; i++) {
       c.fillStyle = i % 2 ? "#ffffff12" : "#1213140c";
       c.fillRect(
@@ -110,7 +109,7 @@ export function arena(scene, renderer) {
         Math.random() * 3,
       );
     }
-    c.fillStyle = "#767b80";
+    c.fillStyle = "#1b2028bb";
     c.fillRect(0, 0, w, 3);
     c.fillRect(0, 0, 3, h);
     c.fillStyle = "#c4c9c9";
@@ -126,11 +125,8 @@ export function arena(scene, renderer) {
   });
   floor.wrapS = floor.wrapT = T.RepeatWrapping;
   floor.repeat.set(12.5, 16);
-  mesh(
-    g,
-    new T.PlaneGeometry(50, 64),
-    new T.MeshStandardMaterial({ map: floor, roughness: 0.87 }),
-  ).rotation.x = -Math.PI / 2;
+  mesh(g, new T.PlaneGeometry(50, 64), paving()).rotation.x = -Math.PI / 2;
+  decal(scene, floor, 0, 0.002, 0, 50, 64, 0, true);
   // Build a static soft contact layer in map space.
   const shadow = texture(1000, 1280, (c) => {
     c.translate(500, 640);
@@ -159,6 +155,158 @@ export function arena(scene, renderer) {
     c.fillText("07", 49, 169);
     for (let i = 0; i < 25; i++) c.fillRect(30 + i * 8, 193, (i % 3) + 1, 28);
   });
+  // Screen printed access plates share one texture across all service bays.
+  const serial = texture(1024, 512, (c, w, h) => {
+    c.fillStyle = "#11171b";
+    c.fillRect(0, 0, w, h);
+    c.fillStyle = "#d3ff00";
+    c.fillRect(28, 30, 45, 45);
+    c.fillStyle = "#d9dfdb";
+    c.font = "bold 42px monospace";
+    c.fillText("SERVICE   /   REFRACT        +", 105, 70);
+    c.fillRect(30, 96, 955, 3);
+    c.font = "214px Anton";
+    c.fillText("OS–07", 32, 367);
+    c.font = "bold 34px monospace";
+    c.fillText("OFFSET INDUSTRIES     //     026", 32, 458);
+    for (let i = 0; i < 54; i++) c.fillRect(609 + i * 7, 154, 1 + (i % 4), 203);
+  });
+  const fields = ["A", "B"].map((tag) =>
+    texture(768, 768, (c) => {
+      c.fillStyle = "#121618";
+      c.font = "530px Anton";
+      c.fillText(tag, 30, 546);
+      for (let j = 0; j < 8; j++) c.fillRect(395 + j * 32, 102, 13, 444);
+      c.fillRect(35, 586, 660, 8);
+      c.font = "bold 48px monospace";
+      c.fillText("PLATFORM     /  0" + (tag === "A" ? 1 : 2), 43, 666);
+    }),
+  );
+  const lattice = texture(1024, 256, (c, w, h) => {
+    c.fillStyle = "#111620";
+    c.fillRect(0, 0, w, h);
+    for (let n = 0; n < 7; n++)
+      for (let k = 0; k < 30; k++) {
+        const x = k * 36 + (n % 2) * 18,
+          y = n * 36;
+        c.fillStyle = "#424951";
+        c.beginPath();
+        c.arc(x, y, 14, 0, 7);
+        c.fill();
+        c.fillStyle = "#080c0d";
+        c.beginPath();
+        c.arc(x, y - 1, 12, 0, 7);
+        c.fill();
+      }
+  });
+  function access(b, s) {
+    const { x, z, w, h, d, kind, base } = b;
+    const mount = group(g, x + s * (w / 2 + 0.008), base, z);
+    mount.rotation.y = (s * Math.PI) / 2;
+    const side = group(decals, x + s * (w / 2 + 0.016), base, z);
+    side.rotation.y = mount.rotation.y;
+    const span = d - 0.48;
+    if (kind === "base" || kind === "white") {
+      const size = Math.min(span, h * 0.51);
+      decal(side, fields[+(z < 0)], 0, h * 0.44, 0.01, size, size);
+      for (const u of [-1, 1]) {
+        box(mount, ink, u * span * 0.536, h * 0.5, 0, 0.022, h - 0.38, 0.024);
+        for (const y of [0.36, h * 0.65, h - 0.44])
+          cylinder(
+            mount,
+            metal,
+            u * span * 0.485,
+            y,
+            0.01,
+            0.035,
+            0.024,
+            1,
+            12,
+          );
+      }
+      box(mount, ink, 0, 0.44, 0, span, 0.018, 0.023);
+      box(mount, metal, 0, h - 0.92, 0.008, d - 0.31, 0.085, 0.085, 0.015);
+      return;
+    }
+    const low = kind === "low";
+    box(mount, ink, 0, h * 0.5, 0, span + 0.12, h - 0.38, 0.046, 0.02);
+    box(mount, metal, 0, h * 0.5, 0.018, span, h - 0.46, 0.062, 0.026);
+    for (const t of [-1, 1]) {
+      const x = t * (span * 0.5 - 0.1);
+      box(mount, ink, x, h * 0.5, 0.043, 0.094, h - 0.48, 0.055, 0.018);
+      for (let j = 0; j < 3; j++)
+        cylinder(
+          mount,
+          0x72777a,
+          x,
+          0.36 + (h - 0.72) * j * 0.5,
+          0.079,
+          0.029,
+          0.018,
+          1,
+          8,
+        );
+    }
+    if (!low) {
+      for (let t = -1; t <= 1; t++) {
+        const x = (t * (span - 0.46)) / 3;
+        box(
+          mount,
+          ink,
+          x,
+          h * 0.52,
+          0.048,
+          (span - 0.58) / 3,
+          h * 0.47,
+          0.02,
+          0.008,
+        );
+        box(
+          mount,
+          0x3a4249,
+          x,
+          h * 0.52,
+          0.061,
+          (span - 0.75) / 3,
+          h * 0.455,
+          0.028,
+          0.012,
+        );
+        box(
+          mount,
+          metal,
+          x,
+          h * 0.52,
+          0.075,
+          (span - 0.93) / 3,
+          h * 0.428,
+          0.018,
+          0.008,
+        );
+      }
+      decal(side, lattice, 0, 0.405, 0.056, span - 0.46, 0.19);
+      decal(
+        side,
+        serial,
+        (span - 0.46) / 3,
+        h * 0.53,
+        0.079,
+        Math.min(0.81, (span - 0.96) / 3),
+        0.405,
+      );
+      for (let j = 0; j < 8; j++)
+        box(
+          mount,
+          j < 5 ? ceramic : stripe,
+          -span * 0.32 + j * 0.069,
+          h - 0.415,
+          0.057,
+          0.035,
+          0.105,
+          0.024,
+        ).rotation.z = -0.39;
+    } else decal(side, lattice, 0, h * 0.5, 0.059, span - 0.43, 0.23);
+  }
   for (const b of boxes) {
     const { x, z, h, w, d, base, kind, top } = b,
       y = base + h * 0.5;
@@ -184,6 +332,26 @@ export function arena(scene, renderer) {
     if (wall) continue;
     box(g, ink, x, base + 0.08, z, w + 0.038, 0.16, d + 0.038);
     if (h > 1) box(g, ink, x, top - 0.195, z, w + 0.033, 0.045, d + 0.033);
+    if ((short && d > 1.2) || kind === "base" || kind === "white")
+      for (const side of [-1, 1]) access(b, side);
+    if (kind === "deck" || kind === "pillar") {
+      for (const side of [-1, 1]) {
+        const z0 = z + side * (d / 2 + 0.034);
+        for (let i = 0; i < 4; i++)
+          box(g, ink, x, 0.47 + i * 0.118, z0, w - 0.57, 0.044, 0.043);
+        if (kind === "deck")
+          decal(
+            decals,
+            serial,
+            x,
+            1.81,
+            z0,
+            1.32,
+            0.66,
+            side === 1 ? 0 : Math.PI,
+          );
+      }
+    }
     if (short) {
       for (const a of [-1, 1])
         for (const s of [-1, 1]) {
@@ -472,5 +640,79 @@ export function arena(scene, renderer) {
       true,
     );
   }
-  pack(g);
+  // Recessed joints and cable trays visually carry the bridge into the piers.
+  for (const s of [-1, 1]) {
+    for (let i = 0; i < 3; i++)
+      cylinder(
+        g,
+        i === 1 ? stripe : metal,
+        0,
+        2.952,
+        s * (1.84 + i * 0.16),
+        0.077,
+        17.25,
+        2,
+        16,
+      );
+    for (let j = -4; j <= 4; j++) {
+      box(g, ink, j * 1.84, 2.898, 1.99 * s, 0.132, 0.12, 0.6, 0.029);
+      box(g, metal, j * 1.84, 3.17, s * 2.465, 0.082, 0.424, 0.055, 0.011);
+    }
+    for (const a of [-1, 1]) {
+      const x = s * 7.52,
+        z = a * 19;
+      box(g, metal, x, 0.006, z, 0.31, 0.01, 18);
+      for (let k = 0; k < 6; k++)
+        decal(
+          decals,
+          lattice,
+          x,
+          0.013,
+          z + 3 * (k - 2.5),
+          2.94,
+          0.252,
+          Math.PI / 2,
+          true,
+        );
+      for (let i = 0; i < 4; i++) {
+        box(
+          g,
+          ink,
+          x - s * 0.27,
+          0.013,
+          z - a * (3 + 0.36 * i),
+          0.101,
+          0.012,
+          0.213,
+        );
+      }
+      for (const side of [-1, 1]) {
+        box(
+          g,
+          metal,
+          6 * s + side * 0.978,
+          1.47,
+          1.312 * a,
+          0.096,
+          2.77,
+          0.073,
+          0.013,
+        );
+        for (const y of [0.37, 2.56])
+          box(g, ink, 6 * s + side * 0.978, y, 1.352 * a, 0.112, 0.093, 0.032);
+      }
+      decal(
+        decals,
+        fields[+(a < 0)],
+        6 * s,
+        1.55,
+        1.321 * a,
+        1.53,
+        1.53,
+        a === 1 ? 0 : Math.PI,
+      );
+    }
+  }
+  pack(decals, true);
+  pack(g, true);
 }

@@ -8,13 +8,14 @@ const mime = {
   html: "text/html",
   css: "text/css",
   png: "image/png",
+  jpg: "image/jpeg",
   ttf: "font/ttf",
 };
 const server = createServer(async (req, res) => {
   let path = req.url.split("?")[0];
   if (path === "/") path = "/index.html";
   if (
-    !/^\/(index\.html|(?:offset|lib)\/[\w.-]+\.(?:js|png|ttf|css))$/.test(
+    !/^\/(index\.html|(?:offset|lib)\/[\w.-]+\.(?:js|png|jpg|ttf|css))$/.test(
       path,
     ) ||
     path === "/offset/server.js"
@@ -134,6 +135,6 @@ setInterval(() => {
     }
   }
 }, 8);
-server.listen(Number(process.env.PORT) || 3000, () =>
+server.listen(Number(process.env.PORT ?? 3000), () =>
   console.log("OFFSET /", server.address().port),
 );
